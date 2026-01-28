@@ -1,0 +1,18 @@
+{
+  "id": "TICKET-002-config",
+  "title": "實作設定類別",
+  "description": "建立 DrainConfig 與 MaskConfig",
+  "type": "feature",
+  "priority": 2,
+  "estimated_complexity": "low",
+  "dependencies": [
+    "TICKET-001-setup"
+  ],
+  "acceptance_criteria": [
+    "設定類別可正常使用"
+  ],
+  "files_to_create": [
+    "src/main/java/com/cht/drain4j/config/DrainConfig.java"
+  ],
+  "files_to_modify": []
+}

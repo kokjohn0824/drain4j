@@ -1,0 +1,19 @@
+{
+  "id": "TICKET-003-core",
+  "title": "實作核心引擎",
+  "description": "建立 DrainEngine 核心演算法",
+  "type": "feature",
+  "priority": 3,
+  "estimated_complexity": "high",
+  "dependencies": [
+    "TICKET-002-config"
+  ],
+  "acceptance_criteria": [
+    "核心演算法可運作",
+    "有單元測試"
+  ],
+  "files_to_create": [
+    "src/main/java/com/cht/drain4j/core/DrainEngine.java"
+  ],
+  "files_to_modify": []
+}

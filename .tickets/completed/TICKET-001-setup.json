@@ -1,0 +1,17 @@
+{
+  "id": "TICKET-001-setup",
+  "title": "設定專案結構",
+  "description": "建立 Maven 專案結構與基本設定",
+  "type": "feature",
+  "priority": 1,
+  "estimated_complexity": "low",
+  "dependencies": [],
+  "acceptance_criteria": [
+    "pom.xml 存在",
+    "專案可編譯"
+  ],
+  "files_to_create": [
+    "pom.xml"
+  ],
+  "files_to_modify": []
+}
