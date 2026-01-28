@@ -1,58 +1,370 @@
 {
   "tickets": [
     {
-      "id": "TICKET-001-setup",
-      "title": "設定專案結構",
-      "description": "建立 Maven 專案結構與基本設定",
+      "id": "TICKET-M2-001-cluster-model-enhancement",
+      "title": "增強 Cluster 模型支援 LRU 追蹤",
+      "description": "更新 Cluster 類別以支援 lastSeenEpochMillis 和 touch() 方法，為 LRU 驅逐策略提供基礎支援。",
       "type": "feature",
       "priority": 1,
       "estimated_complexity": "low",
       "dependencies": [],
       "acceptance_criteria": [
-        "pom.xml 存在",
-        "專案可編譯"
+        "Cluster 類別包含 lastSeenEpochMillis 欄位",
+        "touch() 方法可更新最後存取時間",
+        "getLastSeenEpochMillis() 方法可取得最後存取時間",
+        "現有測試仍然通過"
+      ],
+      "files_to_create": [],
+      "files_to_modify": [
+        "src/main/java/com/cht/drain4j/model/Cluster.java",
+        "src/test/java/com/cht/drain4j/model/ClusterTest.java"
+      ]
+    },
+    {
+      "id": "TICKET-M2-002-cluster-manager",
+      "title": "實作 ClusterManager 叢集管理器",
+      "description": "建立 ClusterManager 類別，負責叢集的生命週期管理，包含 maxClusters 限制和 LRU 驅逐策略。",
+      "type": "feature",
+      "priority": 1,
+      "estimated_complexity": "medium",
+      "dependencies": [
+        "TICKET-M2-001-cluster-model-enhancement"
+      ],
+      "acceptance_criteria": [
+        "ClusterManager 可以建立和管理叢集",
+        "支援 maxClusters 參數限制叢集數量",
+        "使用 LinkedHashMap 實作 LRU 驅逐策略",
+        "access() 方法可更新叢集的 LRU 順序",
+        "getStats() 方法可取得統計資訊",
+        "ClusterStats record 包含所有統計欄位"
       ],
       "files_to_create": [
-        "pom.xml"
+        "src/main/java/com/cht/drain4j/core/ClusterManager.java"
       ],
       "files_to_modify": []
     },
     {
-      "id": "TICKET-002-config",
-      "title": "實作設定類別",
-      "description": "建立 DrainConfig 與 MaskConfig",
+      "id": "TICKET-M2-003-cluster-manager-test",
+      "title": "ClusterManager 單元測試",
+      "description": "為 ClusterManager 撰寫完整的單元測試，驗證 LRU 驅逐策略和叢集管理功能。",
+      "type": "test",
+      "priority": 1,
+      "estimated_complexity": "medium",
+      "dependencies": [
+        "TICKET-M2-002-cluster-manager"
+      ],
+      "acceptance_criteria": [
+        "testLRUEviction: 驗證達到上限時驅逐最舊叢集",
+        "testAccessUpdateLRU: 驗證存取會更新 LRU 順序",
+        "testUnlimitedClusters: 驗證 maxClusters=0 時不限制數量",
+        "testClusterStats: 驗證統計資訊正確",
+        "所有測試通過"
+      ],
+      "files_to_create": [
+        "src/test/java/com/cht/drain4j/core/ClusterManagerTest.java"
+      ],
+      "files_to_modify": []
+    },
+    {
+      "id": "TICKET-M2-004-drain-metrics-interface",
+      "title": "定義 DrainMetrics 指標介面",
+      "description": "建立 DrainMetrics 介面和 NoopMetrics 空實作，定義所有指標收集方法。",
       "type": "feature",
       "priority": 2,
       "estimated_complexity": "low",
-      "dependencies": [
-        "TICKET-001-setup"
-      ],
+      "dependencies": [],
       "acceptance_criteria": [
-        "設定類別可正常使用"
+        "DrainMetrics 介面定義 recordParse、recordMask、recordEviction、updateClusterCount 方法",
+        "提供 noop() 靜態方法回傳空實作",
+        "NoopMetrics 實作所有方法但不做任何事"
       ],
       "files_to_create": [
-        "src/main/java/com/cht/drain4j/config/DrainConfig.java"
+        "src/main/java/com/cht/drain4j/core/DrainMetrics.java"
       ],
       "files_to_modify": []
     },
     {
-      "id": "TICKET-003-core",
-      "title": "實作核心引擎",
-      "description": "建立 DrainEngine 核心演算法",
+      "id": "TICKET-M2-005-inmemory-metrics",
+      "title": "實作 InMemoryMetrics 記憶體指標收集器",
+      "description": "建立 InMemoryMetrics 類別，使用 LongAdder 和 AtomicLong 實作執行緒安全的指標收集。",
       "type": "feature",
-      "priority": 3,
-      "estimated_complexity": "high",
+      "priority": 2,
+      "estimated_complexity": "medium",
       "dependencies": [
-        "TICKET-002-config"
+        "TICKET-M2-004-drain-metrics-interface"
       ],
       "acceptance_criteria": [
-        "核心演算法可運作",
-        "有單元測試"
+        "使用 LongAdder 實作高效能計數器",
+        "recordParse 區分新叢集和匹配叢集",
+        "提供所有 getter 方法取得指標值",
+        "snapshot() 方法回傳 MetricsSnapshot record",
+        "getAverageParseTimeNanos() 正確計算平均解析時間"
       ],
       "files_to_create": [
-        "src/main/java/com/cht/drain4j/core/DrainEngine.java"
+        "src/main/java/com/cht/drain4j/core/InMemoryMetrics.java"
       ],
       "files_to_modify": []
+    },
+    {
+      "id": "TICKET-M2-006-metrics-test",
+      "title": "Metrics 指標收集單元測試",
+      "description": "為 InMemoryMetrics 撰寫單元測試，驗證各項指標收集功能。",
+      "type": "test",
+      "priority": 2,
+      "estimated_complexity": "low",
+      "dependencies": [
+        "TICKET-M2-005-inmemory-metrics"
+      ],
+      "acceptance_criteria": [
+        "驗證 recordParse 正確計數",
+        "驗證新叢集和匹配叢集分別計數",
+        "驗證 recordEviction 計數",
+        "驗證 snapshot() 回傳正確的快照",
+        "驗證 NoopMetrics 不會拋出異常"
+      ],
+      "files_to_create": [
+        "src/test/java/com/cht/drain4j/core/InMemoryMetricsTest.java"
+      ],
+      "files_to_modify": []
+    },
+    {
+      "id": "TICKET-M2-007-state-models",
+      "title": "建立狀態持久化模型",
+      "description": "建立 DrainState、ClusterState、TreeNodeState 三個 record 類別，用於狀態的序列化和持久化。",
+      "type": "feature",
+      "priority": 2,
+      "estimated_complexity": "low",
+      "dependencies": [],
+      "acceptance_criteria": [
+        "DrainState record 包含 version、configHash、maskVersion、nextClusterId、clusters、trees、snapshotEpochMillis",
+        "ClusterState record 包含 id、templateTokens、size、lastSeenEpochMillis",
+        "TreeNodeState record 包含 children、clusterIds",
+        "CURRENT_VERSION 常數設為 1"
+      ],
+      "files_to_create": [
+        "src/main/java/com/cht/drain4j/persist/DrainState.java",
+        "src/main/java/com/cht/drain4j/persist/ClusterState.java",
+        "src/main/java/com/cht/drain4j/persist/TreeNodeState.java"
+      ],
+      "files_to_modify": []
+    },
+    {
+      "id": "TICKET-M2-008-state-serializer",
+      "title": "實作 DrainStateSerializer JSON 序列化器",
+      "description": "建立 DrainStateSerializer 類別，使用 Jackson 實作狀態的 JSON 序列化和反序列化。",
+      "type": "feature",
+      "priority": 2,
+      "estimated_complexity": "medium",
+      "dependencies": [
+        "TICKET-M2-007-state-models"
+      ],
+      "acceptance_criteria": [
+        "toJson() 方法可序列化 DrainState 為 JSON 字串",
+        "fromJson() 方法可從 JSON 字串反序列化",
+        "saveToFile() 和 loadFromFile() 支援檔案操作",
+        "saveTo() 和 loadFrom() 支援串流操作",
+        "JSON 輸出有縮排格式"
+      ],
+      "files_to_create": [
+        "src/main/java/com/cht/drain4j/persist/DrainStateSerializer.java"
+      ],
+      "files_to_modify": [
+        "pom.xml"
+      ]
+    },
+    {
+      "id": "TICKET-M2-009-serializer-test",
+      "title": "DrainStateSerializer 單元測試",
+      "description": "為 DrainStateSerializer 撰寫單元測試，驗證序列化和反序列化功能。",
+      "type": "test",
+      "priority": 2,
+      "estimated_complexity": "medium",
+      "dependencies": [
+        "TICKET-M2-008-state-serializer"
+      ],
+      "acceptance_criteria": [
+        "驗證 DrainState 可以序列化為 JSON",
+        "驗證 JSON 可以反序列化回 DrainState",
+        "驗證序列化後資料一致性",
+        "驗證檔案讀寫功能",
+        "驗證串流讀寫功能"
+      ],
+      "files_to_create": [
+        "src/test/java/com/cht/drain4j/persist/DrainStateSerializerTest.java"
+      ],
+      "files_to_modify": []
+    },
+    {
+      "id": "TICKET-M2-010-drainconfig-maxclusters",
+      "title": "DrainConfig 新增 maxClusters 參數",
+      "description": "更新 DrainConfig 以支援 maxClusters 設定，用於限制叢集數量。",
+      "type": "feature",
+      "priority": 1,
+      "estimated_complexity": "low",
+      "dependencies": [],
+      "acceptance_criteria": [
+        "DrainConfig record 包含 maxClusters 欄位",
+        "Builder 支援 maxClusters 設定",
+        "預設值為 0 (不限制)",
+        "現有測試仍然通過"
+      ],
+      "files_to_create": [],
+      "files_to_modify": [
+        "src/main/java/com/cht/drain4j/config/DrainConfig.java",
+        "src/test/java/com/cht/drain4j/config/DrainConfigTest.java"
+      ]
+    },
+    {
+      "id": "TICKET-M2-011-engine-integrate-cluster-manager",
+      "title": "DrainEngine 整合 ClusterManager",
+      "description": "更新 DrainEngine 以使用 ClusterManager 管理叢集，取代原本的直接管理方式。",
+      "type": "refactor",
+      "priority": 1,
+      "estimated_complexity": "medium",
+      "dependencies": [
+        "TICKET-M2-002-cluster-manager",
+        "TICKET-M2-010-drainconfig-maxclusters"
+      ],
+      "acceptance_criteria": [
+        "DrainEngine 使用 ClusterManager 管理叢集",
+        "parse() 時正確呼叫 clusterManager.access()",
+        "叢集數量受 maxClusters 限制",
+        "現有測試仍然通過"
+      ],
+      "files_to_create": [],
+      "files_to_modify": [
+        "src/main/java/com/cht/drain4j/core/DrainEngine.java",
+        "src/test/java/com/cht/drain4j/core/DrainEngineTest.java"
+      ]
+    },
+    {
+      "id": "TICKET-M2-012-engine-integrate-metrics",
+      "title": "DrainEngine 整合 DrainMetrics",
+      "description": "更新 DrainEngine 以支援 DrainMetrics 指標收集，記錄解析和遮罩事件。",
+      "type": "refactor",
+      "priority": 2,
+      "estimated_complexity": "medium",
+      "dependencies": [
+        "TICKET-M2-004-drain-metrics-interface",
+        "TICKET-M2-011-engine-integrate-cluster-manager"
+      ],
+      "acceptance_criteria": [
+        "DrainEngine 建構子接受 DrainMetrics 參數",
+        "parse() 時記錄 recordParse 指標",
+        "mask() 時記錄 recordMask 指標",
+        "驅逐時記錄 recordEviction 指標",
+        "定期更新 updateClusterCount",
+        "DrainMetrics 為 null 時使用 noop()"
+      ],
+      "files_to_create": [],
+      "files_to_modify": [
+        "src/main/java/com/cht/drain4j/core/DrainEngine.java"
+      ]
+    },
+    {
+      "id": "TICKET-M2-013-engine-snapshot-restore",
+      "title": "DrainEngine 實作 snapshot/restore",
+      "description": "在 DrainEngine 中實作 snapshot() 和 restore() 方法，支援狀態的快照和還原。",
+      "type": "feature",
+      "priority": 2,
+      "estimated_complexity": "high",
+      "dependencies": [
+        "TICKET-M2-007-state-models",
+        "TICKET-M2-011-engine-integrate-cluster-manager"
+      ],
+      "acceptance_criteria": [
+        "snapshot() 方法回傳完整的 DrainState",
+        "restore() 方法可從 DrainState 還原引擎狀態",
+        "restore() 時驗證 configHash 相容性",
+        "還原後的引擎行為與原引擎一致",
+        "computeConfigHash() 正確計算設定雜湊"
+      ],
+      "files_to_create": [],
+      "files_to_modify": [
+        "src/main/java/com/cht/drain4j/core/DrainEngine.java"
+      ]
+    },
+    {
+      "id": "TICKET-M2-014-masker-version",
+      "title": "Masker 新增 getVersion 方法",
+      "description": "為 Masker 介面新增 getVersion() 方法，用於狀態快照時記錄遮罩設定版本。",
+      "type": "feature",
+      "priority": 2,
+      "estimated_complexity": "low",
+      "dependencies": [],
+      "acceptance_criteria": [
+        "Masker 介面包含 getVersion() 方法",
+        "LogMasker 實作 getVersion() 方法",
+        "版本可用於識別遮罩設定"
+      ],
+      "files_to_create": [],
+      "files_to_modify": [
+        "src/main/java/com/cht/drain4j/mask/Masker.java",
+        "src/main/java/com/cht/drain4j/mask/LogMasker.java"
+      ]
+    },
+    {
+      "id": "TICKET-M2-015-persistence-integration-test",
+      "title": "狀態持久化整合測試",
+      "description": "撰寫整合測試驗證完整的 snapshot -> serialize -> deserialize -> restore 流程。",
+      "type": "test",
+      "priority": 2,
+      "estimated_complexity": "medium",
+      "dependencies": [
+        "TICKET-M2-008-state-serializer",
+        "TICKET-M2-013-engine-snapshot-restore"
+      ],
+      "acceptance_criteria": [
+        "測試完整的持久化流程",
+        "驗證還原後叢集數量一致",
+        "驗證還原後 template 一致",
+        "驗證還原後 nextClusterId 一致",
+        "驗證還原後解析行為一致"
+      ],
+      "files_to_create": [
+        "src/test/java/com/cht/drain4j/persist/DrainStatePersistenceTest.java"
+      ],
+      "files_to_modify": []
+    },
+    {
+      "id": "TICKET-M2-016-lru-eviction-integration-test",
+      "title": "LRU 驅逐整合測試",
+      "description": "撰寫整合測試驗證 DrainEngine 的 LRU 驅逐策略在實際使用場景下正確運作。",
+      "type": "test",
+      "priority": 1,
+      "estimated_complexity": "medium",
+      "dependencies": [
+        "TICKET-M2-011-engine-integrate-cluster-manager"
+      ],
+      "acceptance_criteria": [
+        "測試達到 maxClusters 時正確驅逐",
+        "測試存取模式影響驅逐順序",
+        "測試驅逐後新 log 可以正確匹配"
+      ],
+      "files_to_create": [],
+      "files_to_modify": [
+        "src/test/java/com/cht/drain4j/integration/DrainIntegrationTest.java"
+      ]
+    },
+    {
+      "id": "TICKET-M2-017-metrics-integration-test",
+      "title": "Metrics 指標收集整合測試",
+      "description": "撰寫整合測試驗證 DrainEngine 與 InMemoryMetrics 的整合正確性。",
+      "type": "test",
+      "priority": 2,
+      "estimated_complexity": "low",
+      "dependencies": [
+        "TICKET-M2-012-engine-integrate-metrics"
+      ],
+      "acceptance_criteria": [
+        "驗證解析後指標正確更新",
+        "驗證新叢集和匹配叢集分別計數",
+        "驗證驅逐事件記錄"
+      ],
+      "files_to_create": [],
+      "files_to_modify": [
+        "src/test/java/com/cht/drain4j/integration/DrainIntegrationTest.java"
+      ]
     }
   ]
 }
