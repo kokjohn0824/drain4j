@@ -8,8 +8,13 @@
       "priority": 1,
       "estimated_complexity": "low",
       "dependencies": [],
-      "acceptance_criteria": ["pom.xml 存在", "專案可編譯"],
-      "files_to_create": ["pom.xml"],
+      "acceptance_criteria": [
+        "pom.xml 存在",
+        "專案可編譯"
+      ],
+      "files_to_create": [
+        "pom.xml"
+      ],
       "files_to_modify": []
     },
     {
@@ -19,9 +24,15 @@
       "type": "feature",
       "priority": 2,
       "estimated_complexity": "low",
-      "dependencies": ["TICKET-001-setup"],
-      "acceptance_criteria": ["設定類別可正常使用"],
-      "files_to_create": ["src/main/java/com/cht/drain4j/config/DrainConfig.java"],
+      "dependencies": [
+        "TICKET-001-setup"
+      ],
+      "acceptance_criteria": [
+        "設定類別可正常使用"
+      ],
+      "files_to_create": [
+        "src/main/java/com/cht/drain4j/config/DrainConfig.java"
+      ],
       "files_to_modify": []
     },
     {
@@ -31,9 +42,16 @@
       "type": "feature",
       "priority": 3,
       "estimated_complexity": "high",
-      "dependencies": ["TICKET-002-config"],
-      "acceptance_criteria": ["核心演算法可運作", "有單元測試"],
-      "files_to_create": ["src/main/java/com/cht/drain4j/core/DrainEngine.java"],
+      "dependencies": [
+        "TICKET-002-config"
+      ],
+      "acceptance_criteria": [
+        "核心演算法可運作",
+        "有單元測試"
+      ],
+      "files_to_create": [
+        "src/main/java/com/cht/drain4j/core/DrainEngine.java"
+      ],
       "files_to_modify": []
     }
   ]

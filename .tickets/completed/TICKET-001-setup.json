@@ -4,6 +4,7 @@
   "description": "建立 Maven 專案結構與基本設定",
   "type": "feature",
   "priority": 1,
+  "status": "completed",
   "estimated_complexity": "low",
   "dependencies": [],
   "acceptance_criteria": [
@@ -13,5 +14,8 @@
   "files_to_create": [
     "pom.xml"
   ],
-  "files_to_modify": []
+  "files_to_modify": [],
+  "created_at": "2026-01-28T17:20:13.995454",
+  "completed_at": "2026-01-28T17:20:19.363489",
+  "agent_output": "[DRY RUN] Agent call skipped"
 }

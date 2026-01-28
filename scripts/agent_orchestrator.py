@@ -377,15 +377,39 @@ class CursorAgentCaller:
             return {
                 "tickets": [
                     {
-                        "id": f"TICKET-{uuid.uuid4().hex[:8]}",
+                        "id": "TICKET-001-setup",
                         "title": "設定專案結構",
-                        "description": "建立專案基本結構",
+                        "description": "建立 Maven 專案結構與基本設定",
                         "type": "feature",
                         "priority": 1,
                         "estimated_complexity": "low",
                         "dependencies": [],
-                        "acceptance_criteria": ["專案可編譯"],
-                        "files_to_create": [],
+                        "acceptance_criteria": ["pom.xml 存在", "專案可編譯"],
+                        "files_to_create": ["pom.xml"],
+                        "files_to_modify": []
+                    },
+                    {
+                        "id": "TICKET-002-config",
+                        "title": "實作設定類別",
+                        "description": "建立 DrainConfig 與 MaskConfig",
+                        "type": "feature",
+                        "priority": 2,
+                        "estimated_complexity": "low",
+                        "dependencies": ["TICKET-001-setup"],
+                        "acceptance_criteria": ["設定類別可正常使用"],
+                        "files_to_create": ["src/main/java/com/cht/drain4j/config/DrainConfig.java"],
+                        "files_to_modify": []
+                    },
+                    {
+                        "id": "TICKET-003-core",
+                        "title": "實作核心引擎",
+                        "description": "建立 DrainEngine 核心演算法",
+                        "type": "feature",
+                        "priority": 3,
+                        "estimated_complexity": "high",
+                        "dependencies": ["TICKET-002-config"],
+                        "acceptance_criteria": ["核心演算法可運作", "有單元測試"],
+                        "files_to_create": ["src/main/java/com/cht/drain4j/core/DrainEngine.java"],
                         "files_to_modify": []
                     }
                 ]
@@ -800,8 +824,6 @@ class AgentOrchestrator:
             logger.info("沒有 completed tickets 需要提交")
             return {"committed": 0, "failed": 0, "skipped": 0}
         
-        logger.info(f"準備提交 {len(completed_files)} 個 tickets")
-        
         results = {"committed": 0, "failed": 0, "skipped": 0}
         
         # 載入並按優先級排序
@@ -815,11 +837,21 @@ class AgentOrchestrator:
                 logger.warning(f"無法載入 ticket {f.stem}: {e}")
                 results["skipped"] += 1
         
+        if not tickets:
+            logger.info("沒有可提交的 tickets")
+            return results
+        
         # 按優先級排序 (priority 小的先提交)
         tickets.sort(key=lambda t: t.priority)
         
-        for ticket in tickets:
-            logger.info(f"提交 ticket: {ticket.id} - {ticket.title}")
+        total = len(tickets)
+        logger.info("=" * 50)
+        logger.info("批次提交所有 Completed Tickets")
+        logger.info("=" * 50)
+        logger.info(f"準備提交 {total} 個 tickets\n")
+        
+        for idx, ticket in enumerate(tickets, 1):
+            logger.info(f"[{idx}/{total}] 提交 ticket: {ticket.id} - {ticket.title}")
             
             agent = CommitAgent(self.caller)
             result = await agent.run(ticket)
@@ -827,12 +859,19 @@ class AgentOrchestrator:
             if result.success:
                 results["committed"] += 1
                 if "No changes to commit" in result.output:
-                    logger.info(f"  {ticket.id}: 沒有變更需要提交")
+                    logger.info(f"  └─ {ticket.id}: 沒有變更需要提交 (跳過)")
+                    results["skipped"] += 1
+                    results["committed"] -= 1  # 調整計數
                 else:
-                    logger.info(f"  {ticket.id}: 提交成功")
+                    logger.info(f"  └─ {ticket.id}: 提交成功 ✓")
             else:
                 results["failed"] += 1
-                logger.error(f"  {ticket.id}: 提交失敗 - {result.error}")
+                logger.error(f"  └─ {ticket.id}: 提交失敗 ✗ - {result.error}")
+        
+        logger.info("")
+        logger.info("=" * 50)
+        logger.info(f"提交完成: 成功 {results['committed']}, 失敗 {results['failed']}, 跳過 {results['skipped']}")
+        logger.info("=" * 50)
         
         return results
     
