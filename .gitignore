@@ -1,0 +1,145 @@
+# =============================================================================
+# Drain4J .gitignore
+# =============================================================================
+
+# =============================================================================
+# Agent Orchestrator 相關 (不應提交)
+# =============================================================================
+
+# Agent 執行 logs
+.agent-logs
+.agent-logs/
+
+# Tickets 工作目錄 (由 agent orchestrator 產生)
+.tickets
+.tickets/
+
+# Agent 產生的報告
+code-review.md
+test-report.md
+
+# =============================================================================
+# Java / Maven
+# =============================================================================
+
+# Compiled class files
+*.class
+
+# Log files
+*.log
+
+# Package files
+*.jar
+*.war
+*.ear
+*.zip
+*.tar.gz
+*.rar
+
+# Maven
+target/
+pom.xml.tag
+pom.xml.releaseBackup
+pom.xml.versionsBackup
+pom.xml.next
+release.properties
+dependency-reduced-pom.xml
+buildNumber.properties
+.mvn/timing.properties
+.mvn/wrapper/maven-wrapper.jar
+
+# Gradle
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+
+# =============================================================================
+# IDE
+# =============================================================================
+
+# IntelliJ IDEA
+.idea/
+*.iml
+*.ipr
+*.iws
+out/
+
+# Eclipse
+.classpath
+.project
+.settings/
+bin/
+
+# VS Code
+.vscode/
+*.code-workspace
+
+# NetBeans
+nbproject/private/
+nbbuild/
+dist/
+nbdist/
+.nb-gradle/
+
+# =============================================================================
+# OS 檔案
+# =============================================================================
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+.Spotlight-V100
+.Trashes
+
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# Linux
+*~
+
+# =============================================================================
+# Python (for agent orchestrator scripts)
+# =============================================================================
+
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+.venv/
+pip-log.txt
+pip-delete-this-directory.txt
+
+# =============================================================================
+# 其他
+# =============================================================================
+
+# Secrets / Credentials (永遠不要提交)
+*.env
+.env.*
+!.env.example
+credentials.json
+secrets.json
+*.pem
+*.key
+
+# Temporary files
+*.tmp
+*.temp
+*.swp
+*.swo
+*~
+
+# Benchmark 結果 (可選擇性提交)
+benchmark-results/
+benchmark-data/
+
+# JMH 結果
+jmh-result.json
