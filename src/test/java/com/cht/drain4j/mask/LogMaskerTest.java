@@ -2,6 +2,8 @@ package com.cht.drain4j.mask;
 
 import com.cht.drain4j.config.MaskConfig;
 import com.cht.drain4j.config.MaskRule;
+import com.cht.drain4j.extract.MaskCapture;
+import com.cht.drain4j.extract.MaskResult;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -294,6 +296,121 @@ class LogMaskerTest {
         @DisplayName("LogMasker 應實作 Masker 介面")
         void shouldImplementMaskerInterface() {
             assertTrue(masker instanceof Masker);
+        }
+    }
+
+    @Nested
+    @DisplayName("maskWithCapture() 方法測試")
+    class MaskWithCaptureMethodTests {
+
+        @Test
+        @DisplayName("當輸入為 null 時應回傳包含空字串的 MaskResult")
+        void shouldReturnEmptyResultForNullInput() {
+            MaskResult result = masker.maskWithCapture(null);
+
+            assertNotNull(result);
+            assertEquals("", result.maskedLine());
+            assertFalse(result.hasCaptures());
+        }
+
+        @Test
+        @DisplayName("當輸入為空字串時應回傳空 MaskResult")
+        void shouldReturnEmptyResultForEmptyInput() {
+            MaskResult result = masker.maskWithCapture("");
+
+            assertNotNull(result);
+            assertEquals("", result.maskedLine());
+            assertFalse(result.hasCaptures());
+        }
+
+        @Test
+        @DisplayName("應正確遮罩並捕獲 IP 位址")
+        void shouldMaskAndCaptureIpAddress() {
+            MaskResult result = masker.maskWithCapture("User login from 192.168.1.100");
+
+            assertNotNull(result);
+            assertEquals("User login from <IP>", result.maskedLine());
+            assertTrue(result.hasCaptures());
+            assertEquals(1, result.captureCount());
+
+            MaskCapture capture = result.captures().get(0);
+            assertEquals("<IP>", capture.maskType());
+            assertEquals("192.168.1.100", capture.originalValue());
+        }
+
+        @Test
+        @DisplayName("應正確遮罩並捕獲電子郵件")
+        void shouldMaskAndCaptureEmail() {
+            MaskResult result = masker.maskWithCapture("Contact: john.doe@example.com");
+
+            assertNotNull(result);
+            assertEquals("Contact: <EMAIL>", result.maskedLine());
+            assertTrue(result.hasCaptures());
+            assertEquals(1, result.captureCount());
+
+            MaskCapture capture = result.captures().get(0);
+            assertEquals("<EMAIL>", capture.maskType());
+            assertEquals("john.doe@example.com", capture.originalValue());
+        }
+
+        @Test
+        @DisplayName("應正確遮罩並捕獲多個相同類型的敏感資料")
+        void shouldMaskAndCaptureMultipleSameTypeData() {
+            MaskResult result = masker.maskWithCapture("IPs: 192.168.1.1 and 10.0.0.1");
+
+            assertNotNull(result);
+            assertEquals("IPs: <IP> and <IP>", result.maskedLine());
+            assertTrue(result.hasCaptures());
+            assertEquals(2, result.captureCount());
+
+            assertEquals("192.168.1.1", result.captures().get(0).originalValue());
+            assertEquals("10.0.0.1", result.captures().get(1).originalValue());
+        }
+
+        @Test
+        @DisplayName("應正確遮罩並捕獲多種不同類型的敏感資料")
+        void shouldMaskAndCaptureMultipleDifferentTypeData() {
+            MaskResult result = masker.maskWithCapture("User john@example.com from 192.168.1.1");
+
+            assertNotNull(result);
+            assertEquals("User <EMAIL> from <IP>", result.maskedLine());
+            assertTrue(result.hasCaptures());
+            assertEquals(2, result.captureCount());
+        }
+
+        @Test
+        @DisplayName("當無需遮罩時應回傳原始字串且無捕獲")
+        void shouldReturnOriginalWhenNoMaskNeeded() {
+            String input = "No sensitive data here";
+            MaskResult result = masker.maskWithCapture(input);
+
+            assertNotNull(result);
+            assertEquals(input, result.maskedLine());
+            assertFalse(result.hasCaptures());
+        }
+
+        @Test
+        @DisplayName("當規則列表為空時應回傳原始字串且無捕獲")
+        void shouldReturnOriginalWhenNoRules() {
+            LogMasker emptyMasker = new LogMasker(MaskConfig.empty());
+            String input = "192.168.1.1 john@example.com";
+
+            MaskResult result = emptyMasker.maskWithCapture(input);
+
+            assertNotNull(result);
+            assertEquals(input, result.maskedLine());
+            assertFalse(result.hasCaptures());
+        }
+
+        @Test
+        @DisplayName("maskWithCapture() 的遮罩結果應與 mask() 一致")
+        void maskWithCaptureShouldProduceSameMaskedLineAsMask() {
+            String input = "User john@example.com logged in from 192.168.1.100";
+
+            String maskResult = masker.mask(input);
+            MaskResult captureResult = masker.maskWithCapture(input);
+
+            assertEquals(maskResult, captureResult.maskedLine());
         }
     }
 }

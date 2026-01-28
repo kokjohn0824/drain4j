@@ -1,5 +1,6 @@
 package com.cht.drain4j.mask;
 
+import com.cht.drain4j.extract.MaskResult;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -144,6 +145,63 @@ class MaskerTest {
         @DisplayName("getVersion 方法應存在於介面中")
         void getVersionMethodShouldExist() throws NoSuchMethodException {
             assertNotNull(Masker.class.getMethod("getVersion"));
+        }
+
+        @Test
+        @DisplayName("maskWithCapture 方法應存在於介面中")
+        void maskWithCaptureMethodShouldExist() throws NoSuchMethodException {
+            assertNotNull(Masker.class.getMethod("maskWithCapture", String.class));
+        }
+    }
+
+    @Nested
+    @DisplayName("maskWithCapture() 方法 - 預設實作")
+    class MaskWithCaptureDefaultMethod {
+
+        @Test
+        @DisplayName("預設實作應回傳 MaskResult")
+        void defaultImplementationShouldReturnMaskResult() {
+            MaskResult result = masker.maskWithCapture("User 12345 logged in");
+            
+            assertNotNull(result);
+            assertNotNull(result.maskedLine());
+        }
+
+        @Test
+        @DisplayName("預設實作應進行遮罩處理")
+        void defaultImplementationShouldMask() {
+            MaskResult result = masker.maskWithCapture("User 12345 logged in");
+            
+            assertEquals("User <NUM> logged in", result.maskedLine());
+        }
+
+        @Test
+        @DisplayName("預設實作對空字串應回傳空 captures")
+        void defaultImplementationShouldReturnEmptyCapturesForEmptyString() {
+            MaskResult result = masker.maskWithCapture("");
+            
+            assertNotNull(result);
+            assertEquals("", result.maskedLine());
+            assertFalse(result.hasCaptures());
+        }
+
+        @Test
+        @DisplayName("預設實作對 null 應回傳空 MaskResult")
+        void defaultImplementationShouldReturnEmptyResultForNull() {
+            MaskResult result = masker.maskWithCapture(null);
+            
+            assertNotNull(result);
+            assertEquals("", result.maskedLine());
+            assertFalse(result.hasCaptures());
+        }
+
+        @Test
+        @DisplayName("預設實作不應捕獲原始值")
+        void defaultImplementationShouldNotCaptureOriginalValues() {
+            MaskResult result = masker.maskWithCapture("User 12345 logged in");
+            
+            // 預設實作使用 MaskResult.empty()，因此不會有 captures
+            assertFalse(result.hasCaptures());
         }
     }
 }

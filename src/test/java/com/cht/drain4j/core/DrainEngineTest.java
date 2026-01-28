@@ -496,6 +496,529 @@ class DrainEngineTest {
             // 應該萃取出不同的值作為參數 (john->jane, server1->server2)
             assertFalse(result.parameters().isEmpty());
         }
+
+        @Test
+        @DisplayName("應使用 maskWithCapture 萃取遮罩參數的原始值")
+        void shouldExtractOriginalValuesFromMaskCapture() {
+            // 使用 CapturingLogMasker 以支援 maskWithCapture
+            MaskConfig maskConfig = MaskConfig.builder()
+                    .version("1.0")
+                    .rules(List.of(
+                            new MaskRule("IP", "\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}")
+                    ))
+                    .build();
+            com.cht.drain4j.mask.CapturingLogMasker capturingMasker = 
+                    new com.cht.drain4j.mask.CapturingLogMasker(maskConfig);
+            
+            DrainConfig testConfig = DrainConfig.builder()
+                    .similarityThreshold(0.5)
+                    .maxDepth(3)
+                    .build();
+            DrainEngine testEngine = new DrainEngine(testConfig, capturingMasker);
+
+            // 第一次解析建立叢集
+            ParseResult result1 = testEngine.parse("Connection from 192.168.1.100 established");
+            assertTrue(result1.isNewCluster());
+            assertTrue(result1.maskedLine().contains("<IP>"));
+            // 新叢集應該萃取出 IP 參數
+            assertFalse(result1.extractedParameters().isEmpty());
+            assertEquals("192.168.1.100", result1.extractedParameters().get(0).originalValue());
+            assertEquals("IP", result1.extractedParameters().get(0).type());
+
+            // 第二次解析應該匹配現有叢集並萃取參數
+            ParseResult result2 = testEngine.parse("Connection from 10.0.0.1 established");
+            assertFalse(result2.isNewCluster());
+            assertTrue(result2.maskedLine().contains("<IP>"));
+            // 應該萃取出新的 IP 原始值
+            assertFalse(result2.extractedParameters().isEmpty());
+            assertEquals("10.0.0.1", result2.extractedParameters().get(0).originalValue());
+        }
+
+        @Test
+        @DisplayName("extractedParameters 應包含完整的參數資訊")
+        void extractedParametersShouldContainCompleteInfo() {
+            MaskConfig maskConfig = MaskConfig.builder()
+                    .version("1.0")
+                    .rules(List.of(
+                            new MaskRule("IP", "\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}"),
+                            new MaskRule("NUM", "\\b\\d+\\b")
+                    ))
+                    .build();
+            com.cht.drain4j.mask.CapturingLogMasker capturingMasker = 
+                    new com.cht.drain4j.mask.CapturingLogMasker(maskConfig);
+            
+            DrainConfig testConfig = DrainConfig.builder()
+                    .similarityThreshold(0.5)
+                    .maxDepth(3)
+                    .build();
+            DrainEngine testEngine = new DrainEngine(testConfig, capturingMasker);
+
+            ParseResult result = testEngine.parse("Request from 192.168.1.1 took 150 ms");
+            
+            // 應該萃取出 IP 和 NUM 兩個參數
+            assertTrue(result.extractedParameters().size() >= 2);
+            
+            // 驗證萃取的參數包含正確的類型和原始值
+            var ipParam = result.extractedParameters().stream()
+                    .filter(p -> "IP".equals(p.type()))
+                    .findFirst();
+            assertTrue(ipParam.isPresent());
+            assertEquals("192.168.1.1", ipParam.get().originalValue());
+            
+            var numParam = result.extractedParameters().stream()
+                    .filter(p -> "NUM".equals(p.type()))
+                    .findFirst();
+            assertTrue(numParam.isPresent());
+            assertEquals("150", numParam.get().originalValue());
+        }
+
+        @Test
+        @DisplayName("getParameterValues 應回傳所有參數的原始值")
+        void getParameterValuesShouldReturnOriginalValues() {
+            MaskConfig maskConfig = MaskConfig.builder()
+                    .version("1.0")
+                    .rules(List.of(
+                            new MaskRule("IP", "\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}")
+                    ))
+                    .build();
+            com.cht.drain4j.mask.CapturingLogMasker capturingMasker = 
+                    new com.cht.drain4j.mask.CapturingLogMasker(maskConfig);
+            
+            DrainConfig testConfig = DrainConfig.defaults();
+            DrainEngine testEngine = new DrainEngine(testConfig, capturingMasker);
+
+            ParseResult result = testEngine.parse("Connection from 192.168.1.100 successful");
+            
+            // getParameterValues 應回傳原始值列表
+            List<String> paramValues = result.getParameterValues();
+            assertTrue(paramValues.contains("192.168.1.100"));
+        }
+
+        @Test
+        @DisplayName("無參數的日誌應回傳空參數列表")
+        void shouldReturnEmptyParametersForNoParameterLog() {
+            // 使用不進行任何遮罩的 masker
+            Masker simpleMasker = new Masker() {
+                @Override
+                public String mask(String raw) { return raw; }
+                @Override
+                public String getVersion() { return "1.0"; }
+            };
+            DrainConfig testConfig = DrainConfig.builder()
+                    .similarityThreshold(0.5)
+                    .maxDepth(3)
+                    .parameterizeDirect(false)
+                    .build();
+            DrainEngine testEngine = new DrainEngine(testConfig, simpleMasker);
+
+            // 解析不包含任何參數的日誌
+            ParseResult result = testEngine.parse("Application started successfully");
+
+            assertTrue(result.isNewCluster());
+            // 無參數時，extractedParameters 應為空
+            assertTrue(result.extractedParameters().isEmpty());
+            assertTrue(result.parameters().isEmpty());
+            assertTrue(result.getParameterValues().isEmpty());
+        }
+
+        @Test
+        @DisplayName("相同日誌重複解析不應產生參數")
+        void shouldNotExtractParametersForIdenticalLogs() {
+            Masker simpleMasker = new Masker() {
+                @Override
+                public String mask(String raw) { return raw; }
+                @Override
+                public String getVersion() { return "1.0"; }
+            };
+            DrainConfig testConfig = DrainConfig.defaults();
+            DrainEngine testEngine = new DrainEngine(testConfig, simpleMasker);
+
+            // 解析相同的日誌兩次
+            testEngine.parse("Server shutdown complete");
+            ParseResult result = testEngine.parse("Server shutdown complete");
+
+            assertFalse(result.isNewCluster());
+            assertEquals(1.0, result.similarity(), 0.001);
+            // 完全相同的日誌不應該產生萬用字元參數
+            assertTrue(result.parameters().isEmpty());
+        }
+
+        @Test
+        @DisplayName("應正確萃取多個 IP 位址參數")
+        void shouldExtractMultipleIpParameters() {
+            MaskConfig maskConfig = MaskConfig.builder()
+                    .version("1.0")
+                    .rules(List.of(
+                            new MaskRule("IP", "\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}")
+                    ))
+                    .build();
+            com.cht.drain4j.mask.CapturingLogMasker capturingMasker = 
+                    new com.cht.drain4j.mask.CapturingLogMasker(maskConfig);
+            
+            DrainConfig testConfig = DrainConfig.defaults();
+            DrainEngine testEngine = new DrainEngine(testConfig, capturingMasker);
+
+            ParseResult result = testEngine.parse("Connection from 192.168.1.1 to 10.0.0.1 established");
+
+            // 應該萃取出兩個 IP 參數
+            long ipCount = result.extractedParameters().stream()
+                    .filter(p -> "IP".equals(p.type()))
+                    .count();
+            assertEquals(2, ipCount);
+
+            // 驗證兩個 IP 都被正確萃取
+            List<String> ipValues = result.extractedParameters().stream()
+                    .filter(p -> "IP".equals(p.type()))
+                    .map(p -> p.originalValue())
+                    .toList();
+            assertTrue(ipValues.contains("192.168.1.1"));
+            assertTrue(ipValues.contains("10.0.0.1"));
+        }
+
+        @Test
+        @DisplayName("應正確萃取 EMAIL 類型參數")
+        void shouldExtractEmailParameter() {
+            MaskConfig maskConfig = MaskConfig.builder()
+                    .version("1.0")
+                    .rules(List.of(
+                            new MaskRule("EMAIL", "[\\w.-]+@[\\w.-]+\\.[a-zA-Z]{2,}")
+                    ))
+                    .build();
+            com.cht.drain4j.mask.CapturingLogMasker capturingMasker = 
+                    new com.cht.drain4j.mask.CapturingLogMasker(maskConfig);
+            
+            DrainConfig testConfig = DrainConfig.defaults();
+            DrainEngine testEngine = new DrainEngine(testConfig, capturingMasker);
+
+            ParseResult result = testEngine.parse("User john.doe@example.com logged in");
+
+            assertTrue(result.maskedLine().contains("<EMAIL>"));
+            assertFalse(result.extractedParameters().isEmpty());
+
+            var emailParam = result.extractedParameters().stream()
+                    .filter(p -> "EMAIL".equals(p.type()))
+                    .findFirst();
+            assertTrue(emailParam.isPresent());
+            assertEquals("john.doe@example.com", emailParam.get().originalValue());
+        }
+
+        @Test
+        @DisplayName("應正確萃取混合類型參數")
+        void shouldExtractMixedTypeParameters() {
+            MaskConfig maskConfig = MaskConfig.builder()
+                    .version("1.0")
+                    .rules(List.of(
+                            new MaskRule("IP", "\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}"),
+                            new MaskRule("EMAIL", "[\\w.-]+@[\\w.-]+\\.[a-zA-Z]{2,}"),
+                            new MaskRule("NUM", "\\b\\d+\\b")
+                    ))
+                    .build();
+            com.cht.drain4j.mask.CapturingLogMasker capturingMasker = 
+                    new com.cht.drain4j.mask.CapturingLogMasker(maskConfig);
+            
+            DrainConfig testConfig = DrainConfig.defaults();
+            DrainEngine testEngine = new DrainEngine(testConfig, capturingMasker);
+
+            ParseResult result = testEngine.parse("User admin@company.com from 192.168.1.1 made 5 requests");
+
+            // 應該包含 EMAIL、IP 和 NUM 三種類型的參數
+            assertTrue(result.extractedParameters().stream().anyMatch(p -> "EMAIL".equals(p.type())));
+            assertTrue(result.extractedParameters().stream().anyMatch(p -> "IP".equals(p.type())));
+            assertTrue(result.extractedParameters().stream().anyMatch(p -> "NUM".equals(p.type())));
+
+            // 驗證各參數的原始值
+            assertEquals("admin@company.com", 
+                    result.extractedParameters().stream()
+                            .filter(p -> "EMAIL".equals(p.type()))
+                            .findFirst().get().originalValue());
+            assertEquals("192.168.1.1", 
+                    result.extractedParameters().stream()
+                            .filter(p -> "IP".equals(p.type()))
+                            .findFirst().get().originalValue());
+            assertEquals("5", 
+                    result.extractedParameters().stream()
+                            .filter(p -> "NUM".equals(p.type()))
+                            .findFirst().get().originalValue());
+        }
+
+        @Test
+        @DisplayName("ExtractedParameter 應包含正確的 position 資訊")
+        void extractedParameterShouldContainCorrectPosition() {
+            MaskConfig maskConfig = MaskConfig.builder()
+                    .version("1.0")
+                    .rules(List.of(
+                            new MaskRule("IP", "\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}")
+                    ))
+                    .build();
+            com.cht.drain4j.mask.CapturingLogMasker capturingMasker = 
+                    new com.cht.drain4j.mask.CapturingLogMasker(maskConfig);
+            
+            DrainConfig testConfig = DrainConfig.defaults();
+            DrainEngine testEngine = new DrainEngine(testConfig, capturingMasker);
+
+            ParseResult result = testEngine.parse("Connection from 192.168.1.100 established");
+
+            assertFalse(result.extractedParameters().isEmpty());
+            var ipParam = result.extractedParameters().get(0);
+            
+            // position 應為非負數
+            assertTrue(ipParam.position() >= 0);
+            // maskedValue 應為 <IP>
+            assertEquals("<IP>", ipParam.maskedValue());
+        }
+
+        @Test
+        @DisplayName("ExtractedParameter 的 isMasked 方法應正確判斷")
+        void extractedParameterIsMaskedShouldWork() {
+            MaskConfig maskConfig = MaskConfig.builder()
+                    .version("1.0")
+                    .rules(List.of(
+                            new MaskRule("IP", "\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}")
+                    ))
+                    .build();
+            com.cht.drain4j.mask.CapturingLogMasker capturingMasker = 
+                    new com.cht.drain4j.mask.CapturingLogMasker(maskConfig);
+            
+            DrainConfig testConfig = DrainConfig.defaults();
+            DrainEngine testEngine = new DrainEngine(testConfig, capturingMasker);
+
+            ParseResult result = testEngine.parse("Server 192.168.1.1 is online");
+
+            assertFalse(result.extractedParameters().isEmpty());
+            var ipParam = result.extractedParameters().stream()
+                    .filter(p -> "IP".equals(p.type()))
+                    .findFirst()
+                    .orElseThrow();
+
+            // 由於 originalValue 與 maskedValue 不同，isMasked 應為 true
+            assertTrue(ipParam.isMasked());
+        }
+
+        @Test
+        @DisplayName("匹配現有叢集時應正確萃取模板萬用字元位置的參數")
+        void shouldExtractWildcardPositionParametersOnMatch() {
+            DrainConfig lowThresholdConfig = DrainConfig.builder()
+                    .similarityThreshold(0.4)
+                    .maxDepth(2)
+                    .parameterizeDirect(false)
+                    .build();
+            Masker simpleMasker = new Masker() {
+                @Override
+                public String mask(String raw) { return raw; }
+                @Override
+                public String getVersion() { return "1.0"; }
+            };
+            DrainEngine testEngine = new DrainEngine(lowThresholdConfig, simpleMasker);
+
+            // 建立第一個叢集
+            testEngine.parse("User alice logged in at morning");
+            // 解析相似日誌，應該匹配並建立萬用字元
+            ParseResult result = testEngine.parse("User bob logged in at evening");
+
+            assertFalse(result.isNewCluster());
+            // 模板應該包含萬用字元
+            assertTrue(result.template().contains("<*>"));
+            // parameters 應該包含不同的部分
+            assertFalse(result.parameters().isEmpty());
+        }
+
+        @Test
+        @DisplayName("參數萃取應正確處理 UUID 類型")
+        void shouldExtractUuidParameter() {
+            MaskConfig maskConfig = MaskConfig.builder()
+                    .version("1.0")
+                    .rules(List.of(
+                            new MaskRule("UUID", "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+                    ))
+                    .build();
+            com.cht.drain4j.mask.CapturingLogMasker capturingMasker = 
+                    new com.cht.drain4j.mask.CapturingLogMasker(maskConfig);
+            
+            DrainConfig testConfig = DrainConfig.defaults();
+            DrainEngine testEngine = new DrainEngine(testConfig, capturingMasker);
+
+            ParseResult result = testEngine.parse("Request 550e8400-e29b-41d4-a716-446655440000 processed");
+
+            assertTrue(result.maskedLine().contains("<UUID>"));
+            assertFalse(result.extractedParameters().isEmpty());
+
+            var uuidParam = result.extractedParameters().stream()
+                    .filter(p -> "UUID".equals(p.type()))
+                    .findFirst();
+            assertTrue(uuidParam.isPresent());
+            assertEquals("550e8400-e29b-41d4-a716-446655440000", uuidParam.get().originalValue());
+        }
+
+        @Test
+        @DisplayName("參數萃取應正確處理 HEX 類型")
+        void shouldExtractHexParameter() {
+            MaskConfig maskConfig = MaskConfig.builder()
+                    .version("1.0")
+                    .rules(List.of(
+                            new MaskRule("HEX", "0x[0-9a-fA-F]+")
+                    ))
+                    .build();
+            com.cht.drain4j.mask.CapturingLogMasker capturingMasker = 
+                    new com.cht.drain4j.mask.CapturingLogMasker(maskConfig);
+            
+            DrainConfig testConfig = DrainConfig.defaults();
+            DrainEngine testEngine = new DrainEngine(testConfig, capturingMasker);
+
+            ParseResult result = testEngine.parse("Memory address 0xDEADBEEF accessed");
+
+            assertTrue(result.maskedLine().contains("<HEX>"));
+            assertFalse(result.extractedParameters().isEmpty());
+
+            var hexParam = result.extractedParameters().stream()
+                    .filter(p -> "HEX".equals(p.type()))
+                    .findFirst();
+            assertTrue(hexParam.isPresent());
+            assertEquals("0xDEADBEEF", hexParam.get().originalValue());
+        }
+
+        @Test
+        @DisplayName("參數萃取應正確處理 PATH 類型")
+        void shouldExtractPathParameter() {
+            MaskConfig maskConfig = MaskConfig.builder()
+                    .version("1.0")
+                    .rules(List.of(
+                            new MaskRule("PATH", "/[\\w/.-]+")
+                    ))
+                    .build();
+            com.cht.drain4j.mask.CapturingLogMasker capturingMasker = 
+                    new com.cht.drain4j.mask.CapturingLogMasker(maskConfig);
+            
+            DrainConfig testConfig = DrainConfig.defaults();
+            DrainEngine testEngine = new DrainEngine(testConfig, capturingMasker);
+
+            ParseResult result = testEngine.parse("Loading file /var/log/application.log");
+
+            assertTrue(result.maskedLine().contains("<PATH>"));
+            assertFalse(result.extractedParameters().isEmpty());
+
+            var pathParam = result.extractedParameters().stream()
+                    .filter(p -> "PATH".equals(p.type()))
+                    .findFirst();
+            assertTrue(pathParam.isPresent());
+            assertEquals("/var/log/application.log", pathParam.get().originalValue());
+        }
+
+        @Test
+        @DisplayName("parse 結果的 parameters 和 extractedParameters 應一致")
+        void parseResultParametersShouldBeConsistent() {
+            MaskConfig maskConfig = MaskConfig.builder()
+                    .version("1.0")
+                    .rules(List.of(
+                            new MaskRule("IP", "\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}"),
+                            new MaskRule("NUM", "\\b\\d+\\b")
+                    ))
+                    .build();
+            com.cht.drain4j.mask.CapturingLogMasker capturingMasker = 
+                    new com.cht.drain4j.mask.CapturingLogMasker(maskConfig);
+            
+            DrainConfig testConfig = DrainConfig.defaults();
+            DrainEngine testEngine = new DrainEngine(testConfig, capturingMasker);
+
+            ParseResult result = testEngine.parse("Host 192.168.1.1 received 100 packets");
+
+            // getParameterValues() 應回傳與 extractedParameters 相同的原始值
+            List<String> paramValues = result.getParameterValues();
+            List<String> extractedValues = result.extractedParameters().stream()
+                    .map(p -> p.originalValue())
+                    .toList();
+
+            assertEquals(extractedValues, paramValues);
+        }
+
+        @Test
+        @DisplayName("空字串日誌的參數萃取應正常運作")
+        void shouldHandleEmptyStringParameterExtraction() {
+            MaskConfig maskConfig = MaskConfig.builder()
+                    .version("1.0")
+                    .rules(List.of(
+                            new MaskRule("NUM", "\\b\\d+\\b")
+                    ))
+                    .build();
+            com.cht.drain4j.mask.CapturingLogMasker capturingMasker = 
+                    new com.cht.drain4j.mask.CapturingLogMasker(maskConfig);
+            
+            DrainConfig testConfig = DrainConfig.defaults();
+            DrainEngine testEngine = new DrainEngine(testConfig, capturingMasker);
+
+            ParseResult result = testEngine.parse("");
+
+            assertTrue(result.isNewCluster());
+            assertTrue(result.extractedParameters().isEmpty());
+            assertTrue(result.parameters().isEmpty());
+        }
+
+        @Test
+        @DisplayName("只有參數的日誌應正確萃取")
+        void shouldExtractParametersFromParameterOnlyLog() {
+            MaskConfig maskConfig = MaskConfig.builder()
+                    .version("1.0")
+                    .rules(List.of(
+                            new MaskRule("NUM", "\\b\\d+\\b")
+                    ))
+                    .build();
+            com.cht.drain4j.mask.CapturingLogMasker capturingMasker = 
+                    new com.cht.drain4j.mask.CapturingLogMasker(maskConfig);
+            
+            DrainConfig testConfig = DrainConfig.defaults();
+            DrainEngine testEngine = new DrainEngine(testConfig, capturingMasker);
+
+            ParseResult result = testEngine.parse("12345");
+
+            assertTrue(result.maskedLine().contains("<NUM>"));
+            assertFalse(result.extractedParameters().isEmpty());
+            assertEquals("12345", result.extractedParameters().get(0).originalValue());
+        }
+
+        @Test
+        @DisplayName("日誌開頭的參數應正確萃取")
+        void shouldExtractParameterAtBeginning() {
+            MaskConfig maskConfig = MaskConfig.builder()
+                    .version("1.0")
+                    .rules(List.of(
+                            new MaskRule("IP", "\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}")
+                    ))
+                    .build();
+            com.cht.drain4j.mask.CapturingLogMasker capturingMasker = 
+                    new com.cht.drain4j.mask.CapturingLogMasker(maskConfig);
+            
+            DrainConfig testConfig = DrainConfig.defaults();
+            DrainEngine testEngine = new DrainEngine(testConfig, capturingMasker);
+
+            ParseResult result = testEngine.parse("192.168.1.1 connected to server");
+
+            assertTrue(result.maskedLine().startsWith("<IP>"));
+            assertEquals("192.168.1.1", result.extractedParameters().get(0).originalValue());
+        }
+
+        @Test
+        @DisplayName("日誌結尾的參數應正確萃取")
+        void shouldExtractParameterAtEnd() {
+            MaskConfig maskConfig = MaskConfig.builder()
+                    .version("1.0")
+                    .rules(List.of(
+                            new MaskRule("NUM", "\\b\\d+\\b")
+                    ))
+                    .build();
+            com.cht.drain4j.mask.CapturingLogMasker capturingMasker = 
+                    new com.cht.drain4j.mask.CapturingLogMasker(maskConfig);
+            
+            DrainConfig testConfig = DrainConfig.defaults();
+            DrainEngine testEngine = new DrainEngine(testConfig, capturingMasker);
+
+            ParseResult result = testEngine.parse("Error code 500");
+
+            assertTrue(result.maskedLine().endsWith("<NUM>"));
+            
+            var numParam = result.extractedParameters().stream()
+                    .filter(p -> "500".equals(p.originalValue()))
+                    .findFirst();
+            assertTrue(numParam.isPresent());
+        }
     }
 
     @Nested

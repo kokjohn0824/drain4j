@@ -1,6 +1,10 @@
 package com.cht.drain4j.core;
 
 import com.cht.drain4j.config.DrainConfig;
+import com.cht.drain4j.extract.ExtractedParameter;
+import com.cht.drain4j.extract.MaskCapture;
+import com.cht.drain4j.extract.MaskResult;
+import com.cht.drain4j.extract.ParameterExtractor;
 import com.cht.drain4j.mask.Masker;
 import com.cht.drain4j.model.Cluster;
 import com.cht.drain4j.model.ParseResult;
@@ -79,6 +83,11 @@ public class DrainEngine implements DrainParser {
     private final DrainMetrics metrics;
 
     /**
+     * 參數萃取器，用於從模板和日誌中萃取參數。
+     */
+    private final ParameterExtractor parameterExtractor;
+
+    /**
      * 用於同步的鎖物件。
      */
     private final Object lock = new Object();
@@ -118,6 +127,7 @@ public class DrainEngine implements DrainParser {
         this.tokenizer = Tokenizer.getInstance();
         this.rootNodes = new HashMap<>();
         this.clusterManager = new ClusterManager(config.maxClusters(), metrics);
+        this.parameterExtractor = new ParameterExtractor();
     }
 
     /**
@@ -144,9 +154,11 @@ public class DrainEngine implements DrainParser {
         boolean isNewCluster = false;
 
         try {
-            // 步驟 1：遮罩處理（記錄遮罩指標）
+            // 步驟 1：遮罩處理並捕獲原始值（記錄遮罩指標）
             long maskStartTime = System.nanoTime();
-            String maskedLine = masker.mask(rawLine);
+            MaskResult maskResult = masker.maskWithCapture(rawLine);
+            String maskedLine = maskResult.maskedLine();
+            List<MaskCapture> captures = maskResult.captures();
             String maskVersion = masker.getVersion();
             metrics.recordMask(System.nanoTime() - maskStartTime);
 
@@ -158,7 +170,11 @@ public class DrainEngine implements DrainParser {
                 synchronized (lock) {
                     Cluster emptyCluster = clusterManager.createCluster(tokens);
                     isNewCluster = true;
-                    return ParseResult.newCluster(emptyCluster.getId(), "", maskedLine, maskVersion);
+                    // 對於空 tokens，萃取參數
+                    List<ExtractedParameter> extractedParams = parameterExtractor.extract(
+                            tokens, tokens, captures);
+                    return ParseResult.newCluster(emptyCluster.getId(), "", maskedLine,
+                            extractedParams, maskVersion);
                 }
             }
 
@@ -173,6 +189,11 @@ public class DrainEngine implements DrainParser {
                     // 步驟 5a：找到匹配叢集，更新模板
                     double similarity = calculateSimilarity(matchedCluster.getTemplateTokens(), tokens);
                     List<String> parameters = extractParameters(matchedCluster.getTemplateTokens(), tokens);
+                    
+                    // 使用 ParameterExtractor 萃取完整參數資訊
+                    List<ExtractedParameter> extractedParams = parameterExtractor.extract(
+                            matchedCluster.getTemplateTokens(), tokens, captures);
+                    
                     matchedCluster.updateTemplate(tokens);
 
                     // 更新 LRU 順序
@@ -184,12 +205,13 @@ public class DrainEngine implements DrainParser {
                             matchedCluster.getTemplateString(),
                             maskedLine,
                             parameters,
+                            extractedParams,
                             similarity,
                             maskVersion
                     );
                 } else {
                     // 步驟 5b：無匹配，建立新叢集
-                    ParseResult result = createNewCluster(leafNode, tokens, maskedLine, maskVersion);
+                    ParseResult result = createNewCluster(leafNode, tokens, maskedLine, captures, maskVersion);
                     isNewCluster = result.isNewCluster();
                     return result;
                 }
@@ -385,11 +407,13 @@ public class DrainEngine implements DrainParser {
      * @param leafNode    葉節點
      * @param tokens      日誌 tokens
      * @param maskedLine  遮罩後的日誌
+     * @param captures    遮罩捕獲列表
      * @param maskVersion mask 設定版本
      * @return 新叢集的解析結果
      */
     private ParseResult createNewCluster(TreeNode leafNode, List<String> tokens,
-                                         String maskedLine, String maskVersion) {
+                                         String maskedLine, List<MaskCapture> captures,
+                                         String maskVersion) {
         // 檢查是否已達到最大叢集數
         if (config.maxClusters() > 0 && clusterManager.size() >= config.maxClusters()) {
             // 已達到最大叢集數，嘗試找一個最接近的叢集
@@ -397,6 +421,11 @@ public class DrainEngine implements DrainParser {
             if (closestCluster != null) {
                 double similarity = calculateSimilarity(closestCluster.getTemplateTokens(), tokens);
                 List<String> parameters = extractParameters(closestCluster.getTemplateTokens(), tokens);
+                
+                // 使用 ParameterExtractor 萃取完整參數資訊
+                List<ExtractedParameter> extractedParams = parameterExtractor.extract(
+                        closestCluster.getTemplateTokens(), tokens, captures);
+                
                 closestCluster.updateTemplate(tokens);
 
                 // 更新 LRU 順序
@@ -407,6 +436,7 @@ public class DrainEngine implements DrainParser {
                         closestCluster.getTemplateString(),
                         maskedLine,
                         parameters,
+                        extractedParams,
                         similarity,
                         maskVersion
                 );
@@ -417,10 +447,15 @@ public class DrainEngine implements DrainParser {
         Cluster newCluster = clusterManager.createCluster(tokens);
         leafNode.addCluster(newCluster);
 
+        // 對於新叢集，也需要萃取參數（主要是遮罩產生的 placeholder）
+        List<ExtractedParameter> extractedParams = parameterExtractor.extract(
+                tokens, tokens, captures);
+
         return ParseResult.newCluster(
                 newCluster.getId(),
                 newCluster.getTemplateString(),
                 maskedLine,
+                extractedParams,
                 maskVersion
         );
     }

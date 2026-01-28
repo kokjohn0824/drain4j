@@ -2,10 +2,13 @@ package com.cht.drain4j.mask;
 
 import com.cht.drain4j.config.MaskConfig;
 import com.cht.drain4j.config.MaskRule;
+import com.cht.drain4j.extract.MaskCapture;
+import com.cht.drain4j.extract.MaskResult;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -80,8 +83,8 @@ public class LogMasker implements Masker {
 
         for (MaskRule rule : rules) {
             Pattern pattern = Pattern.compile(rule.regexPattern());
-            String replacement = prefix + rule.maskWith() + suffix;
-            compiled.add(new CompiledRule(pattern, replacement));
+            String maskType = prefix + rule.maskWith() + suffix;
+            compiled.add(new CompiledRule(pattern, maskType, maskType));
         }
 
         return Collections.unmodifiableList(compiled);
@@ -117,6 +120,52 @@ public class LogMasker implements Masker {
 
     /**
      * {@inheritDoc}
+     * <p>
+     * 依序套用所有遮罩規則，將匹配的內容替換為對應的遮罩標記，
+     * 並同時捕獲所有被遮罩的原始值。
+     * </p>
+     *
+     * @param raw 原始的日誌訊息，可以為 {@code null}
+     * @return 遮罩處理結果，包含遮罩後的字串和所有捕獲的原始值；
+     *         若輸入為 {@code null}，則回傳包含 null maskedLine 的結果
+     */
+    @Override
+    public MaskResult maskWithCapture(String raw) {
+        if (raw == null) {
+            return new MaskResult("", List.of());
+        }
+
+        if (raw.isEmpty() || compiledRules.isEmpty()) {
+            return MaskResult.empty(raw);
+        }
+
+        List<MaskCapture> allCaptures = new ArrayList<>();
+        String result = raw;
+
+        for (CompiledRule rule : compiledRules) {
+            Matcher matcher = rule.pattern().matcher(result);
+            List<MaskCapture> captures = new ArrayList<>();
+
+            while (matcher.find()) {
+                captures.add(new MaskCapture(
+                        rule.maskType(),
+                        matcher.group(),
+                        matcher.start(),
+                        matcher.end()
+                ));
+            }
+
+            if (!captures.isEmpty()) {
+                result = matcher.reset().replaceAll(rule.replacement());
+                allCaptures.addAll(captures);
+            }
+        }
+
+        return new MaskResult(result, allCaptures);
+    }
+
+    /**
+     * {@inheritDoc}
      *
      * @return 設定的版本字串
      */
@@ -139,7 +188,8 @@ public class LogMasker implements Masker {
      *
      * @param pattern     預編譯的正規表達式
      * @param replacement 替換字串（包含前後綴）
+     * @param maskType    遮罩類型標記
      */
-    private record CompiledRule(Pattern pattern, String replacement) {
+    private record CompiledRule(Pattern pattern, String replacement, String maskType) {
     }
 }
