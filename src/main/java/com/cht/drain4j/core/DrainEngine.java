@@ -5,12 +5,18 @@ import com.cht.drain4j.mask.Masker;
 import com.cht.drain4j.model.Cluster;
 import com.cht.drain4j.model.ParseResult;
 import com.cht.drain4j.model.TreeNode;
+import com.cht.drain4j.persist.ClusterState;
+import com.cht.drain4j.persist.DrainState;
+import com.cht.drain4j.persist.TreeNodeState;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.Collectors;
 
 /**
  * Drain 演算法核心引擎實作。
@@ -37,6 +43,7 @@ import java.util.concurrent.atomic.AtomicLong;
  * @see DrainConfig
  * @see Cluster
  * @see TreeNode
+ * @see ClusterManager
  */
 public class DrainEngine implements DrainParser {
 
@@ -62,14 +69,14 @@ public class DrainEngine implements DrainParser {
     private final Map<Integer, TreeNode> rootNodes;
 
     /**
-     * 叢集 ID 計數器。
+     * 叢集管理器，負責叢集的生命週期管理和 LRU 驅逐。
      */
-    private final AtomicLong clusterIdCounter;
+    private ClusterManager clusterManager;
 
     /**
-     * 目前的叢集總數。
+     * 指標收集器。
      */
-    private int clusterCount;
+    private final DrainMetrics metrics;
 
     /**
      * 用於同步的鎖物件。
@@ -84,18 +91,33 @@ public class DrainEngine implements DrainParser {
      * @throws IllegalArgumentException 若 config 或 masker 為 null
      */
     public DrainEngine(DrainConfig config, Masker masker) {
+        this(config, masker, DrainMetrics.noop());
+    }
+
+    /**
+     * 建立 DrainEngine 實例。
+     *
+     * @param config  Drain 演算法設定
+     * @param masker  日誌遮罩器
+     * @param metrics 指標收集器
+     * @throws IllegalArgumentException 若 config、masker 或 metrics 為 null
+     */
+    public DrainEngine(DrainConfig config, Masker masker, DrainMetrics metrics) {
         if (config == null) {
             throw new IllegalArgumentException("config cannot be null");
         }
         if (masker == null) {
             throw new IllegalArgumentException("masker cannot be null");
         }
+        if (metrics == null) {
+            throw new IllegalArgumentException("metrics cannot be null");
+        }
         this.config = config;
         this.masker = masker;
+        this.metrics = metrics;
         this.tokenizer = Tokenizer.getInstance();
         this.rootNodes = new HashMap<>();
-        this.clusterIdCounter = new AtomicLong(0);
-        this.clusterCount = 0;
+        this.clusterManager = new ClusterManager(config.maxClusters(), metrics);
     }
 
     /**
@@ -118,47 +140,63 @@ public class DrainEngine implements DrainParser {
             throw new IllegalArgumentException("rawLine cannot be null");
         }
 
-        // 步驟 1：遮罩處理
-        String maskedLine = masker.mask(rawLine);
-        String maskVersion = masker.getVersion();
+        long parseStartTime = System.nanoTime();
+        boolean isNewCluster = false;
 
-        // 步驟 2：分詞
-        List<String> tokens = tokenizer.tokenize(maskedLine);
+        try {
+            // 步驟 1：遮罩處理（記錄遮罩指標）
+            long maskStartTime = System.nanoTime();
+            String maskedLine = masker.mask(rawLine);
+            String maskVersion = masker.getVersion();
+            metrics.recordMask(System.nanoTime() - maskStartTime);
 
-        // 處理空 tokens 的情況
-        if (tokens.isEmpty()) {
+            // 步驟 2：分詞
+            List<String> tokens = tokenizer.tokenize(maskedLine);
+
+            // 處理空 tokens 的情況
+            if (tokens.isEmpty()) {
+                synchronized (lock) {
+                    Cluster emptyCluster = clusterManager.createCluster(tokens);
+                    isNewCluster = true;
+                    return ParseResult.newCluster(emptyCluster.getId(), "", maskedLine, maskVersion);
+                }
+            }
+
             synchronized (lock) {
-                long clusterId = clusterIdCounter.incrementAndGet();
-                clusterCount++;
-                return ParseResult.newCluster(clusterId, "", maskedLine, maskVersion);
+                // 步驟 3：樹搜尋
+                TreeNode leafNode = treeSearch(tokens);
+
+                // 步驟 4：叢集匹配
+                Cluster matchedCluster = findBestCluster(leafNode, tokens);
+
+                if (matchedCluster != null) {
+                    // 步驟 5a：找到匹配叢集，更新模板
+                    double similarity = calculateSimilarity(matchedCluster.getTemplateTokens(), tokens);
+                    List<String> parameters = extractParameters(matchedCluster.getTemplateTokens(), tokens);
+                    matchedCluster.updateTemplate(tokens);
+
+                    // 更新 LRU 順序
+                    clusterManager.access(matchedCluster.getId());
+
+                    isNewCluster = false;
+                    return ParseResult.matchedWithParameters(
+                            matchedCluster.getId(),
+                            matchedCluster.getTemplateString(),
+                            maskedLine,
+                            parameters,
+                            similarity,
+                            maskVersion
+                    );
+                } else {
+                    // 步驟 5b：無匹配，建立新叢集
+                    ParseResult result = createNewCluster(leafNode, tokens, maskedLine, maskVersion);
+                    isNewCluster = result.isNewCluster();
+                    return result;
+                }
             }
-        }
-
-        synchronized (lock) {
-            // 步驟 3：樹搜尋
-            TreeNode leafNode = treeSearch(tokens);
-
-            // 步驟 4：叢集匹配
-            Cluster matchedCluster = findBestCluster(leafNode, tokens);
-
-            if (matchedCluster != null) {
-                // 步驟 5a：找到匹配叢集，更新模板
-                double similarity = calculateSimilarity(matchedCluster.getTemplateTokens(), tokens);
-                List<String> parameters = extractParameters(matchedCluster.getTemplateTokens(), tokens);
-                matchedCluster.updateTemplate(tokens);
-
-                return ParseResult.matchedWithParameters(
-                        matchedCluster.getId(),
-                        matchedCluster.getTemplateString(),
-                        maskedLine,
-                        parameters,
-                        similarity,
-                        maskVersion
-                );
-            } else {
-                // 步驟 5b：無匹配，建立新叢集
-                return createNewCluster(leafNode, tokens, maskedLine, maskVersion);
-            }
+        } finally {
+            // 記錄解析指標
+            metrics.recordParse(System.nanoTime() - parseStartTime, isNewCluster);
         }
     }
 
@@ -338,6 +376,11 @@ public class DrainEngine implements DrainParser {
 
     /**
      * 建立新叢集並加入到葉節點。
+     * <p>
+     * 當叢集數量達到 maxClusters 限制時，ClusterManager 會自動使用 LRU 策略
+     * 驅逐最久未使用的叢集。此方法會嘗試在同一葉節點找到最接近的叢集進行匹配，
+     * 若找不到則建立新叢集。
+     * </p>
      *
      * @param leafNode    葉節點
      * @param tokens      日誌 tokens
@@ -348,13 +391,16 @@ public class DrainEngine implements DrainParser {
     private ParseResult createNewCluster(TreeNode leafNode, List<String> tokens,
                                          String maskedLine, String maskVersion) {
         // 檢查是否已達到最大叢集數
-        if (config.maxClusters() > 0 && clusterCount >= config.maxClusters()) {
+        if (config.maxClusters() > 0 && clusterManager.size() >= config.maxClusters()) {
             // 已達到最大叢集數，嘗試找一個最接近的叢集
             Cluster closestCluster = findClosestCluster(leafNode, tokens);
             if (closestCluster != null) {
                 double similarity = calculateSimilarity(closestCluster.getTemplateTokens(), tokens);
                 List<String> parameters = extractParameters(closestCluster.getTemplateTokens(), tokens);
                 closestCluster.updateTemplate(tokens);
+
+                // 更新 LRU 順序
+                clusterManager.access(closestCluster.getId());
 
                 return ParseResult.matchedWithParameters(
                         closestCluster.getId(),
@@ -367,14 +413,12 @@ public class DrainEngine implements DrainParser {
             }
         }
 
-        // 建立新叢集
-        long clusterId = clusterIdCounter.incrementAndGet();
-        Cluster newCluster = new Cluster(clusterId, tokens);
+        // 建立新叢集（ClusterManager 會自動處理 LRU 驅逐）
+        Cluster newCluster = clusterManager.createCluster(tokens);
         leafNode.addCluster(newCluster);
-        clusterCount++;
 
         return ParseResult.newCluster(
-                clusterId,
+                newCluster.getId(),
                 newCluster.getTemplateString(),
                 maskedLine,
                 maskVersion
@@ -421,9 +465,7 @@ public class DrainEngine implements DrainParser {
      */
     @Override
     public int getClusterCount() {
-        synchronized (lock) {
-            return clusterCount;
-        }
+        return clusterManager.size();
     }
 
     /**
@@ -432,8 +474,7 @@ public class DrainEngine implements DrainParser {
      * 重置操作包括：
      * <ul>
      *   <li>清空所有根節點</li>
-     *   <li>重置叢集計數為 0</li>
-     *   <li>重置叢集 ID 計數器為 0</li>
+     *   <li>重新建立 ClusterManager（ID 計數器歸零）</li>
      * </ul>
      * </p>
      */
@@ -441,8 +482,7 @@ public class DrainEngine implements DrainParser {
     public void reset() {
         synchronized (lock) {
             rootNodes.clear();
-            clusterCount = 0;
-            clusterIdCounter.set(0);
+            clusterManager = new ClusterManager(config.maxClusters(), metrics);
         }
     }
 
@@ -462,5 +502,289 @@ public class DrainEngine implements DrainParser {
      */
     public Masker getMasker() {
         return masker;
+    }
+
+    /**
+     * 取得叢集管理器。
+     *
+     * @return 叢集管理器
+     */
+    public ClusterManager getClusterManager() {
+        return clusterManager;
+    }
+
+    /**
+     * 建立當前引擎狀態的快照。
+     * <p>
+     * 此方法會捕捉引擎的完整狀態，包含：
+     * <ul>
+     *   <li>版本資訊和設定雜湊</li>
+     *   <li>所有叢集的狀態</li>
+     *   <li>前綴樹結構</li>
+     *   <li>叢集 ID 計數器</li>
+     * </ul>
+     * 快照可用於持久化儲存或狀態還原。
+     * </p>
+     *
+     * @return 包含完整引擎狀態的 DrainState 物件
+     */
+    public DrainState snapshot() {
+        synchronized (lock) {
+            // 取得所有叢集狀態
+            List<ClusterState> clusterStates = clusterManager.getAllClusters().stream()
+                    .map(cluster -> new ClusterState(
+                            cluster.getId(),
+                            cluster.getTemplateTokens(),
+                            cluster.getSize(),
+                            cluster.getLastSeenEpochMillis()
+                    ))
+                    .collect(Collectors.toList());
+
+            // 建立樹結構狀態
+            Map<Integer, TreeNodeState> treeStates = new HashMap<>();
+            for (Map.Entry<Integer, TreeNode> entry : rootNodes.entrySet()) {
+                treeStates.put(entry.getKey(), convertTreeNodeToState(entry.getValue()));
+            }
+
+            // 取得下一個可用的叢集 ID
+            long nextClusterId = clusterManager.getStats().totalCreated() + 1;
+
+            // 取得 mask 版本
+            int maskVersion = parseMaskVersion(masker.getVersion());
+
+            return new DrainState(
+                    DrainState.CURRENT_VERSION,
+                    computeConfigHash(),
+                    maskVersion,
+                    nextClusterId,
+                    clusterStates,
+                    treeStates,
+                    System.currentTimeMillis()
+            );
+        }
+    }
+
+    /**
+     * 從 DrainState 還原引擎狀態。
+     * <p>
+     * 此方法會驗證狀態的相容性（版本和設定雜湊），並完整還原：
+     * <ul>
+     *   <li>所有叢集</li>
+     *   <li>前綴樹結構</li>
+     *   <li>叢集 ID 計數器</li>
+     * </ul>
+     * 還原後的引擎行為應與原引擎一致。
+     * </p>
+     *
+     * @param state 要還原的狀態快照
+     * @throws IllegalArgumentException 若 state 為 null
+     * @throws IllegalStateException    若版本不相容或 configHash 不匹配
+     */
+    public void restore(DrainState state) {
+        if (state == null) {
+            throw new IllegalArgumentException("state cannot be null");
+        }
+
+        // 驗證版本相容性
+        if (!state.isCompatible()) {
+            throw new IllegalStateException(
+                    "Incompatible state version: expected " + DrainState.CURRENT_VERSION +
+                            ", but got " + state.version()
+            );
+        }
+
+        // 驗證 configHash 相容性
+        String currentConfigHash = computeConfigHash();
+        if (!currentConfigHash.equals(state.configHash())) {
+            throw new IllegalStateException(
+                    "Config hash mismatch: expected " + currentConfigHash +
+                            ", but got " + state.configHash() +
+                            ". The engine configuration must match the saved state."
+            );
+        }
+
+        synchronized (lock) {
+            // 清除現有狀態
+            rootNodes.clear();
+            clusterManager = new ClusterManager(config.maxClusters(), metrics);
+
+            // 建立叢集 ID 到叢集的映射，以便重建樹結構時引用
+            Map<Long, Cluster> clusterMap = new HashMap<>();
+
+            // 還原所有叢集
+            List<Cluster> clustersToImport = new ArrayList<>();
+            for (ClusterState clusterState : state.clusters()) {
+                Cluster cluster = new Cluster(
+                        clusterState.id(),
+                        clusterState.templateTokens(),
+                        clusterState.size(),
+                        clusterState.lastSeenEpochMillis()
+                );
+                clustersToImport.add(cluster);
+                clusterMap.put(cluster.getId(), cluster);
+            }
+            clusterManager.importClusters(clustersToImport);
+
+            // 還原樹結構
+            for (Map.Entry<Integer, TreeNodeState> entry : state.trees().entrySet()) {
+                TreeNode treeNode = convertStateToTreeNode(entry.getValue(), clusterMap);
+                rootNodes.put(entry.getKey(), treeNode);
+            }
+        }
+    }
+
+    /**
+     * 計算設定的雜湊值。
+     * <p>
+     * 此方法使用 SHA-256 對 DrainConfig 的所有設定參數計算雜湊值，
+     * 用於驗證還原狀態時設定的一致性。
+     * </p>
+     *
+     * @return 設定的 SHA-256 雜湊值（16 進位字串）
+     */
+    public String computeConfigHash() {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            String configString = String.format(
+                    "maxDepth=%d;maxChildren=%d;similarityThreshold=%.6f;maxClusters=%d;parameterizeDirect=%b",
+                    config.maxDepth(),
+                    config.maxChildren(),
+                    config.similarityThreshold(),
+                    config.maxClusters(),
+                    config.parameterizeDirect()
+            );
+            byte[] hash = digest.digest(configString.getBytes(StandardCharsets.UTF_8));
+            return bytesToHex(hash);
+        } catch (NoSuchAlgorithmException e) {
+            // SHA-256 應該總是可用的
+            throw new RuntimeException("SHA-256 algorithm not available", e);
+        }
+    }
+
+    /**
+     * 將 TreeNode 轉換為 TreeNodeState。
+     *
+     * @param node 要轉換的 TreeNode
+     * @return 對應的 TreeNodeState
+     */
+    private TreeNodeState convertTreeNodeToState(TreeNode node) {
+        // 遞迴轉換子節點
+        Map<String, TreeNodeState> childrenStates = new HashMap<>();
+        for (Map.Entry<String, TreeNode> entry : node.getChildren().entrySet()) {
+            childrenStates.put(entry.getKey(), convertTreeNodeToState(entry.getValue()));
+        }
+
+        // 取得叢集 ID 列表
+        List<Long> clusterIds = node.getClusters().stream()
+                .map(Cluster::getId)
+                .collect(Collectors.toList());
+
+        return new TreeNodeState(childrenStates, clusterIds);
+    }
+
+    /**
+     * 將 TreeNodeState 轉換為 TreeNode。
+     *
+     * @param state      要轉換的 TreeNodeState
+     * @param clusterMap 叢集 ID 到叢集的映射
+     * @return 對應的 TreeNode
+     */
+    private TreeNode convertStateToTreeNode(TreeNodeState state, Map<Long, Cluster> clusterMap) {
+        TreeNode node = new TreeNode();
+
+        // 遞迴還原子節點
+        for (Map.Entry<String, TreeNodeState> entry : state.children().entrySet()) {
+            TreeNode childNode = convertStateToTreeNode(entry.getValue(), clusterMap);
+            // 使用反射或直接存取來設定子節點
+            node.getOrCreateChild(entry.getKey(), Integer.MAX_VALUE);
+        }
+
+        // 因為 getOrCreateChild 會建立新的空節點，我們需要用不同的方式處理
+        // 重新建立節點結構
+        TreeNode resultNode = new TreeNode();
+
+        // 遞迴還原子節點 - 使用遞迴方式建立完整子樹
+        for (Map.Entry<String, TreeNodeState> entry : state.children().entrySet()) {
+            TreeNode childNode = convertStateToTreeNode(entry.getValue(), clusterMap);
+            // 需要將子節點正確地加入到結果節點
+            addChildToNode(resultNode, entry.getKey(), childNode);
+        }
+
+        // 還原叢集引用
+        for (Long clusterId : state.clusterIds()) {
+            Cluster cluster = clusterMap.get(clusterId);
+            if (cluster != null) {
+                resultNode.addCluster(cluster);
+            }
+        }
+
+        return resultNode;
+    }
+
+    /**
+     * 將子節點加入到父節點（透過建立並替換）。
+     * <p>
+     * 由於 TreeNode 沒有直接設定子節點的方法，此方法使用 getOrCreateChild
+     * 並透過遞迴方式建立正確的樹結構。
+     * </p>
+     *
+     * @param parent    父節點
+     * @param key       子節點的 key
+     * @param childNode 要加入的子節點
+     */
+    private void addChildToNode(TreeNode parent, String key, TreeNode childNode) {
+        // 首先建立佔位子節點
+        TreeNode placeholder = parent.getOrCreateChild(key, Integer.MAX_VALUE);
+
+        // 由於 TreeNode 不支援直接設定子節點，我們需要遞迴地將子節點的內容複製過來
+        // 複製叢集
+        for (Cluster cluster : childNode.getClusters()) {
+            placeholder.addCluster(cluster);
+        }
+
+        // 遞迴複製子節點的子節點
+        for (Map.Entry<String, TreeNode> entry : childNode.getChildren().entrySet()) {
+            addChildToNode(placeholder, entry.getKey(), entry.getValue());
+        }
+    }
+
+    /**
+     * 將位元組陣列轉換為 16 進位字串。
+     *
+     * @param bytes 位元組陣列
+     * @return 16 進位字串
+     */
+    private static String bytesToHex(byte[] bytes) {
+        StringBuilder hexString = new StringBuilder();
+        for (byte b : bytes) {
+            String hex = Integer.toHexString(0xff & b);
+            if (hex.length() == 1) {
+                hexString.append('0');
+            }
+            hexString.append(hex);
+        }
+        return hexString.toString();
+    }
+
+    /**
+     * 解析 mask 版本字串為整數。
+     * <p>
+     * 嘗試從版本字串中萃取主版本號。若無法解析，則回傳 0。
+     * </p>
+     *
+     * @param versionString 版本字串
+     * @return 版本號整數
+     */
+    private int parseMaskVersion(String versionString) {
+        if (versionString == null || versionString.isEmpty()) {
+            return 0;
+        }
+        try {
+            // 嘗試解析第一個數字部分
+            String[] parts = versionString.split("\\.");
+            return Integer.parseInt(parts[0]);
+        } catch (NumberFormatException e) {
+            return 0;
+        }
     }
 }

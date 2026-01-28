@@ -5,6 +5,7 @@ import com.cht.drain4j.config.MaskConfig;
 import com.cht.drain4j.config.MaskRule;
 import com.cht.drain4j.core.DrainEngine;
 import com.cht.drain4j.core.DrainParser;
+import com.cht.drain4j.core.InMemoryMetrics;
 import com.cht.drain4j.mask.LogMasker;
 import com.cht.drain4j.mask.Masker;
 import com.cht.drain4j.model.ParseResult;
@@ -665,6 +666,795 @@ class DrainIntegrationTest {
             // 叢集數量應不超過限制
             assertTrue(limitedParser.getClusterCount() <= 5,
                     "叢集數量應不超過 5，但實際為 " + limitedParser.getClusterCount());
+        }
+    }
+
+    // ==================== LRU 驅逐整合測試 ====================
+
+    @Nested
+    @DisplayName("LRU 驅逐整合測試")
+    class LruEvictionIntegrationTests {
+
+        @Test
+        @DisplayName("達到 maxClusters 時應正確驅逐最舊的叢集")
+        void shouldEvictOldestClusterWhenReachingMaxClusters() {
+            int maxClusters = 3;
+            DrainConfig limitedConfig = DrainConfig.builder()
+                    .maxClusters(maxClusters)
+                    .maxDepth(4)
+                    .similarityThreshold(0.99)  // 極高閾值確保建立不同叢集
+                    .parameterizeDirect(false)
+                    .build();
+
+            Masker simpleMasker = new LogMasker(MaskConfig.empty());
+            DrainEngine limitedEngine = new DrainEngine(limitedConfig, simpleMasker);
+
+            // 建立 3 個完全不同長度的叢集（確保不同葉節點）
+            ParseResult result1 = limitedEngine.parse("alpha beta");
+            ParseResult result2 = limitedEngine.parse("gamma delta epsilon");
+            ParseResult result3 = limitedEngine.parse("zeta eta theta iota");
+
+            assertTrue(result1.isNewCluster(), "第一個應是新叢集");
+            assertTrue(result2.isNewCluster(), "第二個應是新叢集");
+            assertTrue(result3.isNewCluster(), "第三個應是新叢集");
+            assertEquals(maxClusters, limitedEngine.getClusterCount(),
+                    "應有 " + maxClusters + " 個叢集");
+
+            long firstClusterId = result1.clusterId();
+            long secondClusterId = result2.clusterId();
+            long thirdClusterId = result3.clusterId();
+
+            // 新增第 4 個不同長度的日誌，應觸發驅逐
+            ParseResult result4 = limitedEngine.parse("kappa lambda mu nu omicron");
+
+            // 驗證叢集數量仍為 maxClusters
+            assertEquals(maxClusters, limitedEngine.getClusterCount(),
+                    "驅逐後應維持 " + maxClusters + " 個叢集");
+
+            // 驗證最舊的叢集 (firstClusterId) 被驅逐
+            assertFalse(limitedEngine.getClusterManager().contains(firstClusterId),
+                    "第一個叢集應被驅逐");
+            assertTrue(limitedEngine.getClusterManager().contains(secondClusterId),
+                    "第二個叢集應保留");
+            assertTrue(limitedEngine.getClusterManager().contains(thirdClusterId),
+                    "第三個叢集應保留");
+        }
+
+        @Test
+        @DisplayName("存取模式應影響驅逐順序")
+        void shouldEvictBasedOnAccessPattern() {
+            int maxClusters = 3;
+            DrainConfig limitedConfig = DrainConfig.builder()
+                    .maxClusters(maxClusters)
+                    .maxDepth(4)
+                    .similarityThreshold(0.99)
+                    .parameterizeDirect(false)
+                    .build();
+
+            Masker simpleMasker = new LogMasker(MaskConfig.empty());
+            DrainEngine limitedEngine = new DrainEngine(limitedConfig, simpleMasker);
+
+            // 建立 3 個不同長度的叢集
+            ParseResult result1 = limitedEngine.parse("one two");
+            ParseResult result2 = limitedEngine.parse("three four five");
+            ParseResult result3 = limitedEngine.parse("six seven eight nine");
+
+            long cluster1Id = result1.clusterId();
+            long cluster2Id = result2.clusterId();
+            long cluster3Id = result3.clusterId();
+
+            // 存取第一個叢集（透過解析相同的日誌）
+            // 這會使 cluster1 變成最近使用，cluster2 變成最舊
+            limitedEngine.parse("one two");
+
+            // 新增第 4 個叢集，應驅逐 cluster2（最舊的）
+            ParseResult result4 = limitedEngine.parse("ten eleven twelve thirteen fourteen");
+
+            assertEquals(maxClusters, limitedEngine.getClusterCount(),
+                    "驅逐後應維持 " + maxClusters + " 個叢集");
+
+            // 驗證 cluster2 被驅逐（因為它是最久未存取的）
+            assertTrue(limitedEngine.getClusterManager().contains(cluster1Id),
+                    "cluster1 最近被存取，應保留");
+            assertFalse(limitedEngine.getClusterManager().contains(cluster2Id),
+                    "cluster2 最久未存取，應被驅逐");
+            assertTrue(limitedEngine.getClusterManager().contains(cluster3Id),
+                    "cluster3 應保留");
+        }
+
+        @Test
+        @DisplayName("驅逐後新日誌應能正確匹配現有叢集")
+        void shouldCorrectlyMatchAfterEviction() {
+            int maxClusters = 2;
+            DrainConfig limitedConfig = DrainConfig.builder()
+                    .maxClusters(maxClusters)
+                    .maxDepth(4)
+                    .similarityThreshold(0.5)  // 較低閾值以便測試匹配
+                    .parameterizeDirect(false)
+                    .build();
+
+            Masker simpleMasker = new LogMasker(MaskConfig.empty());
+            DrainEngine limitedEngine = new DrainEngine(limitedConfig, simpleMasker);
+
+            // 建立 2 個不同長度的叢集
+            ParseResult result1 = limitedEngine.parse("connection established alpha");
+            ParseResult result2 = limitedEngine.parse("request processed by handler beta gamma");
+
+            long cluster1Id = result1.clusterId();
+            long cluster2Id = result2.clusterId();
+            assertEquals(2, limitedEngine.getClusterCount());
+
+            // 新增第 3 個不同長度的日誌，觸發驅逐
+            limitedEngine.parse("error occurred");
+
+            // 驗證驅逐發生
+            assertEquals(maxClusters, limitedEngine.getClusterCount());
+
+            // 驗證相似日誌仍能正確匹配到保留的叢集
+            ParseResult matchResult = limitedEngine.parse("request processed by handler delta omega");
+
+            // 如果 cluster2 仍存在，新日誌應匹配到它
+            if (limitedEngine.getClusterManager().contains(cluster2Id)) {
+                assertFalse(matchResult.isNewCluster(),
+                        "相似日誌應匹配到現有叢集");
+                assertEquals(cluster2Id, matchResult.clusterId(),
+                        "應匹配到 cluster2");
+            }
+        }
+
+        @Test
+        @DisplayName("連續驅逐應正確維護 LRU 順序")
+        void shouldMaintainLruOrderDuringConsecutiveEvictions() {
+            int maxClusters = 3;
+            DrainConfig limitedConfig = DrainConfig.builder()
+                    .maxClusters(maxClusters)
+                    .maxDepth(4)
+                    .similarityThreshold(0.99)
+                    .parameterizeDirect(false)
+                    .build();
+
+            Masker simpleMasker = new LogMasker(MaskConfig.empty());
+            DrainEngine limitedEngine = new DrainEngine(limitedConfig, simpleMasker);
+
+            // 建立初始 3 個不同長度的叢集
+            limitedEngine.parse("aa bb");
+            ParseResult resultB = limitedEngine.parse("cc dd ee");
+            ParseResult resultC = limitedEngine.parse("ff gg hh ii");
+
+            long clusterBId = resultB.clusterId();
+            long clusterCId = resultC.clusterId();
+
+            // 連續新增 3 個新叢集（不同長度），觸發 3 次驅逐
+            ParseResult resultD = limitedEngine.parse("jj kk ll mm nn");
+            ParseResult resultE = limitedEngine.parse("oo pp qq rr ss tt");
+            ParseResult resultF = limitedEngine.parse("uu vv ww xx yy zz aa");
+
+            long clusterDId = resultD.clusterId();
+            long clusterEId = resultE.clusterId();
+            long clusterFId = resultF.clusterId();
+
+            // 驗證叢集數量維持在 maxClusters
+            assertEquals(maxClusters, limitedEngine.getClusterCount(),
+                    "連續驅逐後應維持 " + maxClusters + " 個叢集");
+
+            // 驗證最後 3 個叢集存在
+            assertTrue(limitedEngine.getClusterManager().contains(clusterDId),
+                    "clusterD 應存在");
+            assertTrue(limitedEngine.getClusterManager().contains(clusterEId),
+                    "clusterE 應存在");
+            assertTrue(limitedEngine.getClusterManager().contains(clusterFId),
+                    "clusterF 應存在");
+
+            // 驗證原始叢集被驅逐
+            assertFalse(limitedEngine.getClusterManager().contains(clusterBId),
+                    "clusterB 應被驅逐");
+            assertFalse(limitedEngine.getClusterManager().contains(clusterCId),
+                    "clusterC 應被驅逐");
+        }
+
+        @Test
+        @DisplayName("驅逐計數應正確累計")
+        void shouldTrackEvictionCountCorrectly() {
+            int maxClusters = 2;
+            DrainConfig limitedConfig = DrainConfig.builder()
+                    .maxClusters(maxClusters)
+                    .maxDepth(4)
+                    .similarityThreshold(0.99)
+                    .parameterizeDirect(false)
+                    .build();
+
+            Masker simpleMasker = new LogMasker(MaskConfig.empty());
+            DrainEngine limitedEngine = new DrainEngine(limitedConfig, simpleMasker);
+
+            // 初始驅逐數應為 0
+            assertEquals(0, limitedEngine.getClusterManager().getEvictionCount(),
+                    "初始驅逐數應為 0");
+
+            // 建立 2 個不同長度的叢集（不觸發驅逐）
+            limitedEngine.parse("first");
+            limitedEngine.parse("second third");
+            assertEquals(0, limitedEngine.getClusterManager().getEvictionCount(),
+                    "建立前兩個叢集不應觸發驅逐");
+
+            // 新增第 3 個叢集（不同長度），觸發 1 次驅逐
+            limitedEngine.parse("fourth fifth sixth");
+            assertEquals(1, limitedEngine.getClusterManager().getEvictionCount(),
+                    "新增第 3 個叢集應觸發 1 次驅逐");
+
+            // 新增第 4 個叢集，再觸發 1 次驅逐
+            limitedEngine.parse("seventh eighth ninth tenth");
+            assertEquals(2, limitedEngine.getClusterManager().getEvictionCount(),
+                    "新增第 4 個叢集應累計 2 次驅逐");
+
+            // 新增 3 個更多的叢集
+            limitedEngine.parse("a b c d e");
+            limitedEngine.parse("f g h i j k");
+            limitedEngine.parse("l m n o p q r");
+
+            assertEquals(5, limitedEngine.getClusterManager().getEvictionCount(),
+                    "總驅逐數應為 5");
+        }
+
+        @Test
+        @DisplayName("複雜存取模式下的 LRU 驅逐")
+        void shouldEvictCorrectlyWithComplexAccessPattern() {
+            int maxClusters = 4;
+            DrainConfig limitedConfig = DrainConfig.builder()
+                    .maxClusters(maxClusters)
+                    .maxDepth(4)
+                    .similarityThreshold(0.99)
+                    .parameterizeDirect(false)
+                    .build();
+
+            Masker simpleMasker = new LogMasker(MaskConfig.empty());
+            DrainEngine limitedEngine = new DrainEngine(limitedConfig, simpleMasker);
+
+            // 建立 4 個不同長度的叢集：A, B, C, D（按建立順序）
+            ParseResult resultA = limitedEngine.parse("A1 A2");
+            ParseResult resultB = limitedEngine.parse("B1 B2 B3");
+            ParseResult resultC = limitedEngine.parse("C1 C2 C3 C4");
+            ParseResult resultD = limitedEngine.parse("D1 D2 D3 D4 D5");
+
+            long clusterAId = resultA.clusterId();
+            long clusterBId = resultB.clusterId();
+            long clusterCId = resultC.clusterId();
+            long clusterDId = resultD.clusterId();
+
+            // 存取順序：C -> A -> D
+            // LRU 順序變為：B (最舊) -> C -> A -> D (最新)
+            limitedEngine.parse("C1 C2 C3 C4");  // 存取 C
+            limitedEngine.parse("A1 A2");  // 存取 A
+            limitedEngine.parse("D1 D2 D3 D4 D5");  // 存取 D
+
+            // 新增 cluster E（不同長度），應驅逐 B（最舊）
+            ParseResult resultE = limitedEngine.parse("E1 E2 E3 E4 E5 E6");
+            long clusterEId = resultE.clusterId();
+
+            assertEquals(maxClusters, limitedEngine.getClusterCount());
+            assertFalse(limitedEngine.getClusterManager().contains(clusterBId),
+                    "clusterB 最久未存取，應被驅逐");
+            assertTrue(limitedEngine.getClusterManager().contains(clusterAId),
+                    "clusterA 應保留");
+            assertTrue(limitedEngine.getClusterManager().contains(clusterCId),
+                    "clusterC 應保留");
+            assertTrue(limitedEngine.getClusterManager().contains(clusterDId),
+                    "clusterD 應保留");
+            assertTrue(limitedEngine.getClusterManager().contains(clusterEId),
+                    "clusterE 應存在");
+        }
+
+        @Test
+        @DisplayName("maxClusters 為 0 時不應驅逐")
+        void shouldNotEvictWhenMaxClustersIsZero() {
+            DrainConfig unlimitedConfig = DrainConfig.builder()
+                    .maxClusters(0)  // 無限制
+                    .maxDepth(4)
+                    .similarityThreshold(0.99)
+                    .parameterizeDirect(false)
+                    .build();
+
+            Masker simpleMasker = new LogMasker(MaskConfig.empty());
+            DrainEngine unlimitedEngine = new DrainEngine(unlimitedConfig, simpleMasker);
+
+            // 建立不同長度的叢集
+            int clusterCount = 50;
+            for (int i = 0; i < clusterCount; i++) {
+                StringBuilder sb = new StringBuilder();
+                // 每個叢集有不同的長度 (i+1 個 token)
+                for (int j = 0; j <= i; j++) {
+                    if (j > 0) sb.append(" ");
+                    sb.append("token").append(i).append("_").append(j);
+                }
+                unlimitedEngine.parse(sb.toString());
+            }
+
+            // 驗證所有叢集都被保留
+            assertEquals(clusterCount, unlimitedEngine.getClusterCount(),
+                    "maxClusters=0 時所有叢集應保留");
+            assertEquals(0, unlimitedEngine.getClusterManager().getEvictionCount(),
+                    "maxClusters=0 時不應有驅逐");
+        }
+
+        @Test
+        @DisplayName("maxClusters 為 1 時的極端情況")
+        void shouldHandleMaxClustersOfOne() {
+            DrainConfig singleClusterConfig = DrainConfig.builder()
+                    .maxClusters(1)
+                    .maxDepth(4)
+                    .similarityThreshold(0.99)
+                    .parameterizeDirect(false)
+                    .build();
+
+            Masker simpleMasker = new LogMasker(MaskConfig.empty());
+            DrainEngine singleClusterEngine = new DrainEngine(singleClusterConfig, simpleMasker);
+
+            // 建立多個不同長度的叢集
+            ParseResult result1 = singleClusterEngine.parse("first");
+            assertTrue(result1.isNewCluster());
+            assertEquals(1, singleClusterEngine.getClusterCount());
+
+            ParseResult result2 = singleClusterEngine.parse("second third");
+            assertEquals(1, singleClusterEngine.getClusterCount(),
+                    "maxClusters=1 時應只有 1 個叢集");
+
+            ParseResult result3 = singleClusterEngine.parse("fourth fifth sixth");
+            assertEquals(1, singleClusterEngine.getClusterCount(),
+                    "maxClusters=1 時應維持 1 個叢集");
+
+            // 每次新增都會驅逐前一個
+            assertTrue(singleClusterEngine.getClusterManager().getEvictionCount() >= 2,
+                    "應有多次驅逐");
+        }
+
+        @Test
+        @DisplayName("驅逐後 ClusterStats 應正確更新")
+        void shouldUpdateClusterStatsAfterEviction() {
+            int maxClusters = 3;
+            DrainConfig limitedConfig = DrainConfig.builder()
+                    .maxClusters(maxClusters)
+                    .maxDepth(4)
+                    .similarityThreshold(0.99)
+                    .parameterizeDirect(false)
+                    .build();
+
+            Masker simpleMasker = new LogMasker(MaskConfig.empty());
+            DrainEngine limitedEngine = new DrainEngine(limitedConfig, simpleMasker);
+
+            // 建立 3 個不同長度的叢集
+            limitedEngine.parse("one");
+            limitedEngine.parse("two three");
+            limitedEngine.parse("four five six");
+
+            var stats = limitedEngine.getClusterManager().getStats();
+            assertEquals(3, stats.clusterCount(), "應有 3 個叢集");
+            assertEquals(3, stats.maxClusters(), "maxClusters 應為 3");
+            assertEquals(0, stats.evictionCount(), "初始驅逐數應為 0");
+            assertTrue(stats.isAtCapacity(), "應已達容量上限");
+            assertEquals(1.0, stats.getCapacityUsage(), 0.01, "容量使用率應為 100%");
+
+            // 觸發驅逐（新增不同長度的叢集）
+            limitedEngine.parse("seven eight nine ten");
+            limitedEngine.parse("eleven twelve thirteen fourteen fifteen");
+
+            stats = limitedEngine.getClusterManager().getStats();
+            assertEquals(3, stats.clusterCount(), "驅逐後應維持 3 個叢集");
+            assertEquals(2, stats.evictionCount(), "應有 2 次驅逐");
+            assertEquals(5, stats.totalCreated(), "總建立數應為 5");
+            assertTrue(stats.isAtCapacity(), "驅逐後仍應達容量上限");
+        }
+    }
+
+    // ==================== Metrics 指標收集整合測試 ====================
+
+    @Nested
+    @DisplayName("Metrics 指標收集整合測試")
+    class MetricsIntegrationTests {
+
+        @Test
+        @DisplayName("解析後指標應正確更新")
+        void shouldUpdateMetricsAfterParsing() {
+            InMemoryMetrics metrics = new InMemoryMetrics();
+            DrainConfig testConfig = DrainConfig.builder()
+                    .maxDepth(4)
+                    .maxChildren(100)
+                    .similarityThreshold(0.4)
+                    .maxClusters(0)
+                    .parameterizeDirect(true)
+                    .build();
+            Masker testMasker = new LogMasker(MaskConfig.empty());
+            DrainEngine engine = new DrainEngine(testConfig, testMasker, metrics);
+
+            // 初始指標應為零
+            assertEquals(0, metrics.getTotalParses(), "初始解析次數應為 0");
+            assertEquals(0, metrics.getNewClusters(), "初始新叢集數應為 0");
+            assertEquals(0, metrics.getMatchedClusters(), "初始匹配叢集數應為 0");
+
+            // 解析第一筆日誌
+            engine.parse("User logged in successfully");
+
+            // 驗證指標更新
+            assertEquals(1, metrics.getTotalParses(), "解析次數應為 1");
+            assertEquals(1, metrics.getNewClusters(), "新叢集數應為 1");
+            assertEquals(0, metrics.getMatchedClusters(), "匹配叢集數應為 0");
+            assertTrue(metrics.getTotalParseTimeNanos() > 0, "解析時間應大於 0");
+        }
+
+        @Test
+        @DisplayName("新叢集和匹配叢集應分別正確計數")
+        void shouldCountNewAndMatchedClustersSeparately() {
+            InMemoryMetrics metrics = new InMemoryMetrics();
+            DrainConfig testConfig = DrainConfig.builder()
+                    .maxDepth(4)
+                    .maxChildren(100)
+                    .similarityThreshold(0.4)
+                    .maxClusters(0)
+                    .parameterizeDirect(true)
+                    .build();
+            Masker testMasker = new LogMasker(MaskConfig.empty());
+            DrainEngine engine = new DrainEngine(testConfig, testMasker, metrics);
+
+            // 解析第一筆日誌 - 建立新叢集
+            ParseResult result1 = engine.parse("Connection established on port 8080");
+            assertTrue(result1.isNewCluster(), "第一筆應建立新叢集");
+
+            // 解析相似日誌 - 應匹配到現有叢集
+            ParseResult result2 = engine.parse("Connection established on port 3000");
+            assertFalse(result2.isNewCluster(), "相似日誌應匹配到現有叢集");
+
+            ParseResult result3 = engine.parse("Connection established on port 443");
+            assertFalse(result3.isNewCluster(), "相似日誌應匹配到現有叢集");
+
+            // 解析完全不同的日誌 - 建立新叢集
+            ParseResult result4 = engine.parse("Error occurred during processing");
+            assertTrue(result4.isNewCluster(), "不同日誌應建立新叢集");
+
+            // 驗證指標
+            assertEquals(4, metrics.getTotalParses(), "總解析次數應為 4");
+            assertEquals(2, metrics.getNewClusters(), "新叢集數應為 2");
+            assertEquals(2, metrics.getMatchedClusters(), "匹配叢集數應為 2");
+
+            // 驗證 newClusters + matchedClusters = totalParses
+            assertEquals(
+                    metrics.getTotalParses(),
+                    metrics.getNewClusters() + metrics.getMatchedClusters(),
+                    "新叢集數 + 匹配叢集數 應等於 總解析次數"
+            );
+        }
+
+        @Test
+        @DisplayName("驅逐事件應正確記錄")
+        void shouldRecordEvictionEvents() {
+            InMemoryMetrics metrics = new InMemoryMetrics();
+            int maxClusters = 3;
+            DrainConfig limitedConfig = DrainConfig.builder()
+                    .maxClusters(maxClusters)
+                    .maxDepth(4)
+                    .similarityThreshold(0.99)  // 高閾值確保建立不同叢集
+                    .parameterizeDirect(false)
+                    .build();
+            Masker testMasker = new LogMasker(MaskConfig.empty());
+            DrainEngine engine = new DrainEngine(limitedConfig, testMasker, metrics);
+
+            // 初始驅逐數應為 0
+            assertEquals(0, metrics.getEvictions(), "初始驅逐數應為 0");
+
+            // 建立 3 個不同長度的叢集（不觸發驅逐）
+            engine.parse("alpha beta");
+            engine.parse("gamma delta epsilon");
+            engine.parse("zeta eta theta iota");
+
+            assertEquals(0, metrics.getEvictions(), "建立前 3 個叢集不應觸發驅逐");
+            assertEquals(3, metrics.getNewClusters(), "應有 3 個新叢集");
+
+            // 新增第 4 個叢集（不同長度），應觸發 1 次驅逐
+            engine.parse("kappa lambda mu nu omicron");
+
+            assertEquals(1, metrics.getEvictions(), "新增第 4 個叢集應觸發 1 次驅逐");
+
+            // 新增更多叢集，每次應觸發驅逐
+            engine.parse("one two three four five six");
+            assertEquals(2, metrics.getEvictions(), "應累計 2 次驅逐");
+
+            engine.parse("a b c d e f g");
+            assertEquals(3, metrics.getEvictions(), "應累計 3 次驅逐");
+        }
+
+        @Test
+        @DisplayName("快照應包含正確的指標資訊")
+        void shouldProvideCorrectMetricsSnapshot() {
+            InMemoryMetrics metrics = new InMemoryMetrics();
+            DrainConfig testConfig = DrainConfig.builder()
+                    .maxDepth(4)
+                    .maxChildren(100)
+                    .similarityThreshold(0.4)
+                    .maxClusters(0)
+                    .parameterizeDirect(true)
+                    .build();
+            Masker testMasker = new LogMasker(MaskConfig.empty());
+            DrainEngine engine = new DrainEngine(testConfig, testMasker, metrics);
+
+            // 解析多筆日誌 - 使用相同長度的日誌確保可以合併
+            engine.parse("Connection established on port 8080");
+            engine.parse("Connection established on port 3000");
+            engine.parse("Error: Connection timeout occurred");
+            engine.parse("Connection established on port 443");
+
+            // 取得快照
+            InMemoryMetrics.MetricsSnapshot snapshot = metrics.snapshot();
+
+            // 驗證快照基本內容
+            assertEquals(4, snapshot.totalParses(), "快照中總解析次數應為 4");
+            assertEquals(0, snapshot.evictions(), "快照中驅逐數應為 0");
+            assertTrue(snapshot.avgParseTimeNanos() > 0, "快照中平均解析時間應大於 0");
+            
+            // 驗證 newClusters + matchedClusters = totalParses
+            assertEquals(
+                    snapshot.totalParses(),
+                    snapshot.newClusters() + snapshot.matchedClusters(),
+                    "新叢集數 + 匹配叢集數 應等於 總解析次數"
+            );
+        }
+
+        @Test
+        @DisplayName("遮罩操作時間應正確記錄")
+        void shouldRecordMaskingTime() {
+            InMemoryMetrics metrics = new InMemoryMetrics();
+            DrainConfig testConfig = DrainConfig.builder()
+                    .maxDepth(4)
+                    .maxChildren(100)
+                    .similarityThreshold(0.4)
+                    .maxClusters(0)
+                    .parameterizeDirect(true)
+                    .build();
+
+            // 使用有複雜遮罩規則的設定
+            MaskConfig complexMaskConfig = MaskConfig.builder()
+                    .version("1.0")
+                    .rules(List.of(
+                            new MaskRule("IP", "\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}"),
+                            new MaskRule("EMAIL", "[\\w.+-]+@[\\w.-]+\\.[a-zA-Z]{2,}"),
+                            new MaskRule("UUID", "[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}"),
+                            new MaskRule("NUM", "\\b\\d+\\b")
+                    ))
+                    .build();
+            Masker testMasker = new LogMasker(complexMaskConfig);
+            DrainEngine engine = new DrainEngine(testConfig, testMasker, metrics);
+
+            // 初始遮罩時間應為 0
+            assertEquals(0, metrics.getTotalMaskTimeNanos(), "初始遮罩時間應為 0");
+
+            // 解析包含敏感資料的日誌
+            engine.parse("User admin@example.com logged in from 192.168.1.100 with session 12345");
+            engine.parse("Transaction a1b2c3d4-e5f6-7890-abcd-ef1234567890 completed");
+
+            // 驗證遮罩時間已記錄
+            assertTrue(metrics.getTotalMaskTimeNanos() > 0, "遮罩時間應大於 0");
+        }
+
+        @Test
+        @DisplayName("叢集數量應正確更新")
+        void shouldUpdateClusterCountCorrectly() {
+            InMemoryMetrics metrics = new InMemoryMetrics();
+            DrainConfig testConfig = DrainConfig.builder()
+                    .maxDepth(4)
+                    .maxChildren(100)
+                    .similarityThreshold(0.4)
+                    .maxClusters(0)
+                    .parameterizeDirect(true)
+                    .build();
+            Masker testMasker = new LogMasker(MaskConfig.empty());
+            DrainEngine engine = new DrainEngine(testConfig, testMasker, metrics);
+
+            // 初始叢集數應為 0
+            assertEquals(0, metrics.getCurrentClusterCount(), "初始叢集數應為 0");
+
+            // 解析建立第一個叢集
+            ParseResult result1 = engine.parse("Application started successfully");
+            assertTrue(result1.isNewCluster(), "第一筆應建立新叢集");
+            assertEquals(1, metrics.getCurrentClusterCount(), "叢集數應為 1");
+            assertEquals(1, engine.getClusterCount(), "引擎叢集數應為 1");
+
+            // 解析建立第二個叢集（不同長度的日誌）
+            ParseResult result2 = engine.parse("Database connection established now");
+            assertTrue(result2.isNewCluster(), "不同日誌應建立新叢集");
+            assertEquals(2, metrics.getCurrentClusterCount(), "叢集數應為 2");
+
+            // 解析匹配現有叢集（使用相同長度且相似的日誌）
+            ParseResult result3 = engine.parse("Application terminated successfully");
+            
+            // 驗證引擎和指標的叢集數量一致
+            assertEquals(engine.getClusterCount(), (int) metrics.getCurrentClusterCount(),
+                    "引擎和指標的叢集數量應一致");
+        }
+
+        @Test
+        @DisplayName("大量解析時指標應正確累計")
+        void shouldAccumulateMetricsCorrectlyWithLargeVolume() {
+            InMemoryMetrics metrics = new InMemoryMetrics();
+            DrainConfig testConfig = DrainConfig.builder()
+                    .maxDepth(4)
+                    .maxChildren(100)
+                    .similarityThreshold(0.4)
+                    .maxClusters(0)
+                    .parameterizeDirect(true)
+                    .build();
+            Masker testMasker = new LogMasker(MaskConfig.empty());
+            DrainEngine engine = new DrainEngine(testConfig, testMasker, metrics);
+
+            int logCount = 1000;
+            int patternCount = 5;
+
+            // 解析大量日誌（5 種模式）
+            for (int i = 0; i < logCount; i++) {
+                int pattern = i % patternCount;
+                String log;
+                switch (pattern) {
+                    case 0 -> log = "User user" + i + " logged in";
+                    case 1 -> log = "Request processed in " + i + " ms";
+                    case 2 -> log = "Connection to server" + (i % 10) + " established";
+                    case 3 -> log = "Error code " + (i % 100) + " occurred";
+                    default -> log = "Database query returned " + i + " rows";
+                }
+                engine.parse(log);
+            }
+
+            // 驗證基本指標
+            assertEquals(logCount, metrics.getTotalParses(), "總解析次數應為 " + logCount);
+            assertEquals(
+                    metrics.getTotalParses(),
+                    metrics.getNewClusters() + metrics.getMatchedClusters(),
+                    "新叢集數 + 匹配叢集數 應等於 總解析次數"
+            );
+
+            // 新叢集數應該很少（應該接近模式數量）
+            assertTrue(metrics.getNewClusters() <= 20,
+                    "新叢集數應收斂，但實際為 " + metrics.getNewClusters());
+
+            // 大部分應該是匹配到現有叢集
+            assertTrue(metrics.getMatchedClusters() > logCount * 0.9,
+                    "大部分日誌應匹配到現有叢集");
+
+            // 平均解析時間應該是正數
+            assertTrue(metrics.getAverageParseTimeNanos() > 0,
+                    "平均解析時間應大於 0");
+        }
+
+        @Test
+        @DisplayName("並發解析時指標應正確累計")
+        void shouldAccumulateMetricsCorrectlyUnderConcurrency() throws InterruptedException {
+            InMemoryMetrics metrics = new InMemoryMetrics();
+            DrainConfig testConfig = DrainConfig.builder()
+                    .maxDepth(4)
+                    .maxChildren(100)
+                    .similarityThreshold(0.4)
+                    .maxClusters(0)
+                    .parameterizeDirect(true)
+                    .build();
+            Masker testMasker = new LogMasker(MaskConfig.empty());
+            DrainEngine engine = new DrainEngine(testConfig, testMasker, metrics);
+
+            int threadCount = 4;
+            int logsPerThread = 250;
+            int totalLogs = threadCount * logsPerThread;
+
+            ExecutorService executor = Executors.newFixedThreadPool(threadCount);
+            CountDownLatch latch = new CountDownLatch(threadCount);
+
+            for (int t = 0; t < threadCount; t++) {
+                final int threadId = t;
+                executor.submit(() -> {
+                    try {
+                        for (int i = 0; i < logsPerThread; i++) {
+                            engine.parse("Thread " + threadId + " processing request " + i);
+                        }
+                    } finally {
+                        latch.countDown();
+                    }
+                });
+            }
+
+            boolean completed = latch.await(30, TimeUnit.SECONDS);
+            executor.shutdown();
+
+            assertTrue(completed, "測試應在時限內完成");
+
+            // 驗證指標一致性
+            assertEquals(totalLogs, metrics.getTotalParses(),
+                    "總解析次數應為 " + totalLogs);
+            assertEquals(
+                    metrics.getTotalParses(),
+                    metrics.getNewClusters() + metrics.getMatchedClusters(),
+                    "新叢集數 + 匹配叢集數 應等於 總解析次數"
+            );
+        }
+
+        @Test
+        @DisplayName("重置後指標應正確反映累計狀態")
+        void shouldReflectCorrectStateAfterReset() {
+            InMemoryMetrics metrics = new InMemoryMetrics();
+            DrainConfig testConfig = DrainConfig.builder()
+                    .maxDepth(4)
+                    .maxChildren(100)
+                    .similarityThreshold(0.4)
+                    .maxClusters(0)
+                    .parameterizeDirect(true)
+                    .build();
+            Masker testMasker = new LogMasker(MaskConfig.empty());
+            DrainEngine engine = new DrainEngine(testConfig, testMasker, metrics);
+
+            // 解析一些日誌
+            engine.parse("First log message");
+            engine.parse("Second log message");
+            engine.parse("Third log message");
+
+            long parsesBeforeReset = metrics.getTotalParses();
+            long newClustersBeforeReset = metrics.getNewClusters();
+            int clusterCountBeforeReset = engine.getClusterCount();
+
+            assertTrue(clusterCountBeforeReset > 0, "重置前應有叢集");
+
+            // 重置引擎
+            engine.reset();
+
+            // 指標不應被重置（InMemoryMetrics 是累計的）
+            assertEquals(parsesBeforeReset, metrics.getTotalParses(),
+                    "重置後解析次數應保留");
+            assertEquals(newClustersBeforeReset, metrics.getNewClusters(),
+                    "重置後新叢集計數應保留");
+
+            // 引擎的叢集數量應為 0
+            assertEquals(0, engine.getClusterCount(),
+                    "重置後引擎叢集數量應為 0");
+
+            // 解析新日誌，指標應繼續累計
+            engine.parse("New log after reset");
+
+            assertEquals(parsesBeforeReset + 1, metrics.getTotalParses(),
+                    "重置後解析次數應繼續累計");
+            assertEquals(newClustersBeforeReset + 1, metrics.getNewClusters(),
+                    "重置後新叢集數應繼續累計");
+        }
+
+        @Test
+        @DisplayName("驅逐與指標應同步更新")
+        void shouldSynchronizeEvictionWithMetrics() {
+            InMemoryMetrics metrics = new InMemoryMetrics();
+            int maxClusters = 2;
+            DrainConfig limitedConfig = DrainConfig.builder()
+                    .maxClusters(maxClusters)
+                    .maxDepth(4)
+                    .similarityThreshold(0.99)
+                    .parameterizeDirect(false)
+                    .build();
+            Masker testMasker = new LogMasker(MaskConfig.empty());
+            DrainEngine engine = new DrainEngine(limitedConfig, testMasker, metrics);
+
+            // 建立 2 個不同長度的叢集
+            engine.parse("first");
+            engine.parse("second third");
+
+            assertEquals(2, engine.getClusterCount(), "應有 2 個叢集");
+            assertEquals(2, metrics.getCurrentClusterCount(), "指標應顯示 2 個叢集");
+            assertEquals(0, metrics.getEvictions(), "尚未發生驅逐");
+
+            // 觸發驅逐
+            engine.parse("fourth fifth sixth");
+
+            // 驗證叢集數量維持在 maxClusters
+            assertEquals(maxClusters, engine.getClusterCount(),
+                    "驅逐後應維持 " + maxClusters + " 個叢集");
+            assertEquals(maxClusters, metrics.getCurrentClusterCount(),
+                    "指標應顯示 " + maxClusters + " 個叢集");
+
+            // 驗證驅逐被記錄
+            assertEquals(1, metrics.getEvictions(), "應記錄 1 次驅逐");
+
+            // 驗證 ClusterManager 的驅逐計數與 metrics 一致
+            assertEquals(
+                    engine.getClusterManager().getEvictionCount(),
+                    metrics.getEvictions(),
+                    "ClusterManager 驅逐計數應與 metrics 一致"
+            );
         }
     }
 
