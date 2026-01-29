@@ -1,7 +1,7 @@
 # Drain4J - Java 日誌解析引擎
 
-[![CI](https://github.com/cht/drain4j/actions/workflows/ci.yml/badge.svg)](https://github.com/cht/drain4j/actions/workflows/ci.yml)
-[![codecov](https://codecov.io/gh/cht/drain4j/branch/master/graph/badge.svg)](https://codecov.io/gh/cht/drain4j)
+[![JitPack](https://jitpack.io/v/kokjohn0824/drain4j.svg)](https://jitpack.io/#kokjohn0824/drain4j)
+[![CI](https://github.com/kokjohn0824/drain4j/actions/workflows/ci.yml/badge.svg)](https://github.com/kokjohn0824/drain4j/actions/workflows/ci.yml)
 [![Java Version](https://img.shields.io/badge/Java-17%2B-blue)](https://openjdk.org/projects/jdk/17/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
@@ -46,30 +46,59 @@ Drain4J 是一個高效能的 Java 日誌解析引擎，基於 Drain 演算法�
 
 ## 安裝方式
 
-### Maven
+### Maven (JitPack)
 
-在 `pom.xml` 中加入以下依賴：
+**步驟 1**：在 `pom.xml` 中加入 JitPack repository：
+
+```xml
+<repositories>
+    <repository>
+        <id>jitpack.io</id>
+        <url>https://jitpack.io</url>
+    </repository>
+</repositories>
+```
+
+**步驟 2**：加入依賴：
 
 ```xml
 <dependency>
-    <groupId>com.cht</groupId>
+    <groupId>com.github.kokjohn0824</groupId>
     <artifactId>drain4j</artifactId>
-    <version>1.0.0</version>
+    <version>v1.0.0</version>
 </dependency>
 ```
 
-### Gradle
+### Gradle (JitPack)
 
-在 `build.gradle` 中加入：
+**步驟 1**：在 `build.gradle` 中加入 JitPack repository：
 
 ```groovy
-implementation 'com.cht:drain4j:1.0.0'
+repositories {
+    mavenCentral()
+    maven { url 'https://jitpack.io' }
+}
+```
+
+**步驟 2**：加入依賴：
+
+```groovy
+dependencies {
+    implementation 'com.github.kokjohn0824:drain4j:v1.0.0'
+}
 ```
 
 ### 系統需求
 
 - Java 17 或更高版本
 - 無其他外部依賴（Jackson 用於 JSON 處理，已包含）
+
+### 可用版本
+
+| 版本 | 說明 |
+|------|------|
+| `v1.0.0` | 穩定版本（推薦） |
+| `master-SNAPSHOT` | 最新開發版本 |
 
 ---
 
