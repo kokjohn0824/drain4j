@@ -1,0 +1,26 @@
+# Python Drain3 測試環境依賴
+# 用於執行 Drain3 效能基準測試，與 Drain4J 進行比較
+#
+# 安裝方式:
+#   python -m venv venv
+#   source venv/bin/activate  # Linux/macOS
+#   # 或 venv\Scripts\activate  # Windows
+#   pip install -r requirements.txt
+#
+# 驗證安裝:
+#   python -c "from drain3 import TemplateMiner; print('drain3 OK')"
+#   python -c "import pandas; print(f'pandas {pandas.__version__}')"
+#   python -c "import numpy; print(f'numpy {numpy.__version__}')"
+
+# Drain3 - Python 版 Drain 日誌解析器
+drain3>=0.9.11
+
+# 資料處理
+pandas>=2.0.0
+numpy>=1.24.0
+
+# JSON 處理 (標準庫已包含，但明確列出以確保相容性)
+# json 是 Python 標準庫的一部分
+
+# 效能測量 (標準庫已包含)
+# time, tracemalloc 是 Python 標準庫的一部分

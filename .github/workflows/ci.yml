@@ -77,8 +77,175 @@ jobs:
             target/site/jacoco/
           retention-days: 7
 
+  # Lightweight benchmark for CI - runs on every push/PR to detect performance regressions
+  ci-benchmark:
+    name: CI Performance Check
+    runs-on: ubuntu-latest
+    needs: build
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # Fetch full history for baseline comparison
+
+      - name: Set up JDK 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: maven
+
+      - name: Cache Maven packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository
+          key: ${{ runner.os }}-maven-${{ hashFiles('**/pom.xml') }}
+          restore-keys: |
+            ${{ runner.os }}-maven-
+
+      - name: Build project
+        run: mvn clean compile test-compile -B
+
+      - name: Run CI Benchmark (10K lines, synthetic data)
+        run: |
+          # Run lightweight benchmark with reduced iterations for CI
+          # - Only 10,000 lines (small scale)
+          # - Only synthetic dataset (always available, no download needed)
+          # - Reduced warmup and measurement iterations for speed
+          java -cp "target/classes:target/test-classes:$(mvn dependency:build-classpath -q -DincludeScope=test -Dmdep.outputFile=/dev/stdout)" \
+            org.openjdk.jmh.Main \
+            "com.cht.drain4j.bench.Drain4JVsDrain3Benchmark" \
+            -p lineCount=10000 \
+            -p dataset=synthetic \
+            -wi 2 \
+            -i 3 \
+            -f 1 \
+            -rf json \
+            -rff target/ci-benchmark-result.json
+        timeout-minutes: 5
+
+      - name: Analyze benchmark results
+        id: benchmark-analysis
+        run: |
+          # Parse benchmark results and check for performance regression
+          if [ -f target/ci-benchmark-result.json ]; then
+            echo "Benchmark results:"
+            cat target/ci-benchmark-result.json | head -100
+            
+            # Extract throughput scores using jq (if available) or grep/awk
+            if command -v jq &> /dev/null; then
+              # Calculate average throughput
+              AVG_SCORE=$(jq '[.[].primaryMetric.score] | add / length' target/ci-benchmark-result.json 2>/dev/null || echo "0")
+              echo "average_throughput=$AVG_SCORE" >> $GITHUB_OUTPUT
+              echo "Average throughput: $AVG_SCORE ops/s"
+              
+              # Check individual benchmark scores
+              jq -r '.[] | "\(.benchmark): \(.primaryMetric.score) \(.primaryMetric.scoreUnit)"' target/ci-benchmark-result.json
+            else
+              echo "jq not available, skipping detailed analysis"
+              echo "average_throughput=0" >> $GITHUB_OUTPUT
+            fi
+            
+            echo "benchmark_success=true" >> $GITHUB_OUTPUT
+          else
+            echo "::error::Benchmark result file not found"
+            echo "benchmark_success=false" >> $GITHUB_OUTPUT
+            exit 1
+          fi
+
+      - name: Check performance threshold
+        if: steps.benchmark-analysis.outputs.benchmark_success == 'true'
+        run: |
+          # Performance threshold check
+          # Minimum expected throughput: 50,000 ops/s for parseSequential with 10K lines
+          # This is a conservative baseline that should not trigger false alarms
+          MIN_THROUGHPUT=50000
+          AVG_THROUGHPUT=${{ steps.benchmark-analysis.outputs.average_throughput }}
+          
+          echo "=== Performance Threshold Check ==="
+          echo "Minimum expected throughput: $MIN_THROUGHPUT ops/s"
+          echo "Actual average throughput: $AVG_THROUGHPUT ops/s"
+          
+          # Compare using bc for floating point comparison
+          if command -v bc &> /dev/null; then
+            THRESHOLD_CHECK=$(echo "$AVG_THROUGHPUT < $MIN_THROUGHPUT" | bc -l 2>/dev/null || echo "0")
+            if [ "$THRESHOLD_CHECK" = "1" ]; then
+              echo "::warning::Performance may have degraded! Throughput ($AVG_THROUGHPUT ops/s) is below minimum threshold ($MIN_THROUGHPUT ops/s)"
+              echo "::warning::This could indicate a >20% performance regression. Please review the changes."
+            else
+              echo "✅ Performance check passed"
+            fi
+          else
+            echo "bc not available, skipping threshold comparison"
+          fi
+
+      - name: Store CI benchmark result
+        uses: benchmark-action/github-action-benchmark@v1
+        if: github.event_name == 'push'
+        with:
+          name: CI Benchmark (10K synthetic)
+          tool: 'jmh'
+          output-file-path: target/ci-benchmark-result.json
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          auto-push: false  # Don't auto-push for CI benchmarks, just store
+          # Alert if performance drops more than 20%
+          alert-threshold: '120%'
+          comment-on-alert: true
+          fail-on-alert: false
+          # Store separately from full benchmarks
+          benchmark-data-dir-path: dev/ci-bench
+
+      - name: Upload CI Benchmark Results
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ci-benchmark-results
+          path: |
+            target/ci-benchmark-result.json
+          retention-days: 14
+
+      - name: Comment benchmark results on PR
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            
+            let benchmarkSummary = '## 🚀 CI Benchmark Results\n\n';
+            
+            try {
+              const results = JSON.parse(fs.readFileSync('target/ci-benchmark-result.json', 'utf8'));
+              
+              benchmarkSummary += '| Benchmark | Score | Unit |\n';
+              benchmarkSummary += '|-----------|-------|------|\n';
+              
+              for (const result of results) {
+                const shortName = result.benchmark.split('.').pop();
+                const score = result.primaryMetric.score.toFixed(2);
+                const unit = result.primaryMetric.scoreUnit;
+                benchmarkSummary += `| ${shortName} | ${score} | ${unit} |\n`;
+              }
+              
+              benchmarkSummary += '\n> **Note:** This is a lightweight CI benchmark using 10,000 synthetic log lines.\n';
+              benchmarkSummary += '> Full benchmarks run on merge to main/master branch.\n';
+              
+            } catch (error) {
+              benchmarkSummary += '⚠️ Could not parse benchmark results.\n';
+              benchmarkSummary += `Error: ${error.message}\n`;
+            }
+            
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: benchmarkSummary
+            });
+
+  # Full benchmark - only runs on push to main/master
   benchmark:
-    name: Performance Benchmark
+    name: Full Performance Benchmark
     runs-on: ubuntu-latest
     needs: build
     # Only run on push to main/master branch
@@ -106,15 +273,16 @@ jobs:
       - name: Build project
         run: mvn clean compile test-compile -B
 
-      - name: Run JMH Benchmarks
+      - name: Run Full JMH Benchmarks
         run: mvn exec:exec -P benchmark -B
+        timeout-minutes: 30
 
       - name: Store benchmark result
         uses: benchmark-action/github-action-benchmark@v1
         with:
           name: JMH Benchmark
           tool: 'jmh'
-          output-file-path: target/jmh-result.json
+          output-file-path: target/drain4j-benchmark-result.json
           github-token: ${{ secrets.GITHUB_TOKEN }}
           auto-push: true
           # Store benchmark results in gh-pages branch
@@ -129,5 +297,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: benchmark-results
-          path: target/jmh-result.json
+          path: |
+            target/drain4j-benchmark-result.json
           retention-days: 30
