@@ -1,524 +1,251 @@
 {
   "tickets": [
     {
-      "id": "TICKET-M5-001-fuzz-test-framework",
-      "title": "建立模糊測試框架",
-      "description": "建立 FuzzTest.java 測試類別，包含模糊測試的基礎架構，用於測試 DrainEngine 對各種異常輸入的處理能力。包含隨機字串生成、重複測試支援等基礎功能。",
-      "type": "test",
-      "priority": 1,
-      "estimated_complexity": "medium",
-      "dependencies": [],
-      "acceptance_criteria": [
-        "FuzzTest 類別建立完成",
-        "包含 createEngine() 輔助方法",
-        "包含 generateRandomString() 輔助方法",
-        "可以成功編譯和執行"
-      ],
-      "files_to_create": [
-        "src/test/java/com/cht/drain4j/fuzz/FuzzTest.java"
-      ],
-      "files_to_modify": []
-    },
-    {
-      "id": "TICKET-M5-002-fuzz-random-strings",
-      "title": "實作隨機字串模糊測試",
-      "description": "在 FuzzTest 中實作 testRandomStrings() 測試方法，使用 @RepeatedTest 重複執行 100 次，每次生成 1-1000 字元的隨機字串進行測試。",
-      "type": "test",
-      "priority": 1,
-      "estimated_complexity": "low",
-      "dependencies": [
-        "TICKET-M5-001-fuzz-test-framework"
-      ],
-      "acceptance_criteria": [
-        "testRandomStrings() 方法實作完成",
-        "使用 @RepeatedTest(100) 註解",
-        "測試不會拋出任何異常",
-        "ParseResult 不為 null"
-      ],
-      "files_to_create": [],
-      "files_to_modify": [
-        "src/test/java/com/cht/drain4j/fuzz/FuzzTest.java"
-      ]
-    },
-    {
-      "id": "TICKET-M5-003-fuzz-empty-null-test",
-      "title": "實作空值與 null 測試",
-      "description": "在 FuzzTest 中實作 testEmptyAndNull() 測試方法，測試空字串、空白字串和 null 值的處理。",
-      "type": "test",
-      "priority": 1,
-      "estimated_complexity": "low",
-      "dependencies": [
-        "TICKET-M5-001-fuzz-test-framework"
-      ],
-      "acceptance_criteria": [
-        "testEmptyAndNull() 方法實作完成",
-        "空字串不拋出異常",
-        "純空白字串不拋出異常",
-        "null 值不拋出異常"
-      ],
-      "files_to_create": [],
-      "files_to_modify": [
-        "src/test/java/com/cht/drain4j/fuzz/FuzzTest.java"
-      ]
-    },
-    {
-      "id": "TICKET-M5-004-fuzz-long-lines-test",
-      "title": "實作超長行測試",
-      "description": "在 FuzzTest 中實作 testVeryLongLines() 測試方法，測試 10KB 和 1MB 長度的輸入行處理。",
-      "type": "test",
-      "priority": 1,
-      "estimated_complexity": "low",
-      "dependencies": [
-        "TICKET-M5-001-fuzz-test-framework"
-      ],
-      "acceptance_criteria": [
-        "testVeryLongLines() 方法實作完成",
-        "10KB 輸入不拋出異常",
-        "1MB 輸入不拋出異常（有保護機制）"
-      ],
-      "files_to_create": [],
-      "files_to_modify": [
-        "src/test/java/com/cht/drain4j/fuzz/FuzzTest.java"
-      ]
-    },
-    {
-      "id": "TICKET-M5-005-fuzz-special-chars-test",
-      "title": "實作特殊字元測試",
-      "description": "在 FuzzTest 中實作 testSpecialCharacters() 測試方法，測試 null bytes、Unicode、emoji、注入攻擊字串等特殊輸入。",
-      "type": "test",
-      "priority": 1,
-      "estimated_complexity": "medium",
-      "dependencies": [
-        "TICKET-M5-001-fuzz-test-framework"
-      ],
-      "acceptance_criteria": [
-        "testSpecialCharacters() 方法實作完成",
-        "null bytes 處理正確",
-        "Unicode 字元處理正確",
-        "emoji 處理正確",
-        "JNDI injection 不會造成問題",
-        "SQL injection 不會造成問題",
-        "XSS 不會造成問題"
-      ],
-      "files_to_create": [],
-      "files_to_modify": [
-        "src/test/java/com/cht/drain4j/fuzz/FuzzTest.java"
-      ]
-    },
-    {
-      "id": "TICKET-M5-006-fuzz-many-unique-lines",
-      "title": "實作大量唯一行測試",
-      "description": "在 FuzzTest 中實作 testManyUniqueLines() 測試方法，測試 10000 行不同日誌的處理，確保叢集數量合理。",
-      "type": "test",
-      "priority": 2,
-      "estimated_complexity": "low",
-      "dependencies": [
-        "TICKET-M5-001-fuzz-test-framework"
-      ],
-      "acceptance_criteria": [
-        "testManyUniqueLines() 方法實作完成",
-        "10000 行日誌處理完成",
-        "叢集數量小於 1000（輸入的 1/10）"
-      ],
-      "files_to_create": [],
-      "files_to_modify": [
-        "src/test/java/com/cht/drain4j/fuzz/FuzzTest.java"
-      ]
-    },
-    {
-      "id": "TICKET-M5-007-fuzz-repeated-parsing",
-      "title": "實作重複解析測試",
-      "description": "在 FuzzTest 中實作 testRepeatedParsing() 測試方法，測試同一行重複解析 10000 次，確保 cluster ID 穩定。",
-      "type": "test",
-      "priority": 2,
-      "estimated_complexity": "low",
-      "dependencies": [
-        "TICKET-M5-001-fuzz-test-framework"
-      ],
-      "acceptance_criteria": [
-        "testRepeatedParsing() 方法實作完成",
-        "Cluster ID 保持穩定",
-        "只產生一個 cluster"
-      ],
-      "files_to_create": [],
-      "files_to_modify": [
-        "src/test/java/com/cht/drain4j/fuzz/FuzzTest.java"
-      ]
-    },
-    {
-      "id": "TICKET-M5-008-fuzz-concurrent-parsing",
-      "title": "實作併發解析測試",
-      "description": "在 FuzzTest 中實作 testConcurrentParsing() 測試方法，使用 10 個執行緒，每個執行緒解析 1000 行日誌，測試併發安全性。",
-      "type": "test",
-      "priority": 1,
-      "estimated_complexity": "medium",
-      "dependencies": [
-        "TICKET-M5-001-fuzz-test-framework"
-      ],
-      "acceptance_criteria": [
-        "testConcurrentParsing() 方法實作完成",
-        "使用 @RepeatedTest(100) 重複測試",
-        "10 執行緒併發執行無異常",
-        "無死鎖或競爭條件"
-      ],
-      "files_to_create": [],
-      "files_to_modify": [
-        "src/test/java/com/cht/drain4j/fuzz/FuzzTest.java"
-      ]
-    },
-    {
-      "id": "TICKET-M5-009-input-guard-class",
-      "title": "建立 InputGuard 輸入防護類別",
-      "description": "建立 InputGuard 類別，提供輸入驗證與清理功能，包含最大行長度限制（預設 1MB）和最大 token 數量限制（預設 10000）。",
+      "id": "TICKET-601-benchmark-data-loader",
+      "title": "建立基準測試資料載入器",
+      "description": "實作 BenchmarkDataLoader 類別，用於載入標準日誌資料集 (LogHub) 以及產生合成測試資料。支援 HDFS、Hadoop、Spark、BGL、Apache 等資料集，並支援 gzip 壓縮格式。",
       "type": "feature",
       "priority": 1,
       "estimated_complexity": "medium",
       "dependencies": [],
       "acceptance_criteria": [
-        "InputGuard 類別建立完成",
-        "預設最大行長度為 1MB",
-        "預設最大 token 數量為 10000",
-        "sanitize() 方法移除 null bytes",
-        "sanitize() 方法截斷過長的行",
-        "isTokenCountValid() 方法檢查 token 數量"
+        "可載入本地日誌檔案 (.log)",
+        "可載入 gzip 壓縮檔案 (.log.gz)",
+        "支援限制最大讀取行數",
+        "可產生指定模板數量與總行數的合成日誌",
+        "合成日誌使用固定種子確保可重現性",
+        "單元測試覆蓋率 > 80%"
       ],
       "files_to_create": [
-        "src/main/java/com/cht/drain4j/internal/InputGuard.java"
+        "src/test/java/com/cht/drain4j/bench/BenchmarkDataLoader.java"
       ],
       "files_to_modify": []
     },
     {
-      "id": "TICKET-M5-010-input-guard-test",
-      "title": "建立 InputGuard 單元測試",
-      "description": "為 InputGuard 類別建立完整的單元測試，測試所有邊界條件和功能。",
-      "type": "test",
-      "priority": 1,
-      "estimated_complexity": "low",
-      "dependencies": [
-        "TICKET-M5-009-input-guard-class"
-      ],
-      "acceptance_criteria": [
-        "測試 null 輸入處理",
-        "測試 null bytes 移除",
-        "測試超長行截斷",
-        "測試 token 數量驗證",
-        "測試自訂限制值",
-        "測試覆蓋率 > 90%"
-      ],
-      "files_to_create": [
-        "src/test/java/com/cht/drain4j/internal/InputGuardTest.java"
-      ],
-      "files_to_modify": []
-    },
-    {
-      "id": "TICKET-M5-011-integrate-input-guard",
-      "title": "整合 InputGuard 到 DrainEngine",
-      "description": "將 InputGuard 整合到 DrainEngine 中，在 parse() 方法中加入輸入驗證與清理。",
+      "id": "TICKET-602-python-benchmark-environment",
+      "title": "建立 Python Drain3 測試環境",
+      "description": "建立 Python 虛擬環境與依賴設定，安裝 drain3、pandas、numpy 等套件，用於執行 Drain3 效能基準測試。",
       "type": "feature",
       "priority": 1,
-      "estimated_complexity": "medium",
-      "dependencies": [
-        "TICKET-M5-009-input-guard-class"
-      ],
+      "estimated_complexity": "low",
+      "dependencies": [],
       "acceptance_criteria": [
-        "DrainEngine 使用 InputGuard 驗證輸入",
-        "過長的行被正確截斷",
-        "null bytes 被移除",
-        "現有測試仍然通過"
+        "建立 requirements.txt 包含 drain3>=0.9.11, pandas>=2.0.0, numpy>=1.24.0",
+        "可成功建立虛擬環境並安裝依賴",
+        "驗證 drain3 模組可正常 import"
       ],
-      "files_to_create": [],
-      "files_to_modify": [
-        "src/main/java/com/cht/drain4j/core/DrainEngine.java"
-      ]
+      "files_to_create": [
+        "benchmark/requirements.txt"
+      ],
+      "files_to_modify": []
     },
     {
-      "id": "TICKET-M5-012-jmh-dependency",
-      "title": "新增 JMH 依賴",
-      "description": "在 pom.xml 中新增 JMH (Java Microbenchmark Harness) 依賴，版本 1.37。",
+      "id": "TICKET-603-drain3-benchmark-script",
+      "title": "撰寫 Drain3 效能測試腳本",
+      "description": "實作 Python 腳本 benchmark_drain3.py，用於執行 Drain3 效能基準測試，並輸出標準化的 JSON 結果格式，包含吞吐量、延遲、叢集數量、記憶體使用量等指標。",
       "type": "feature",
       "priority": 2,
-      "estimated_complexity": "low",
-      "dependencies": [],
-      "acceptance_criteria": [
-        "jmh-core 依賴新增完成",
-        "jmh-generator-annprocess 依賴新增完成",
-        "版本為 1.37",
-        "scope 為 test",
-        "Maven 編譯成功"
+      "estimated_complexity": "medium",
+      "dependencies": [
+        "TICKET-602-python-benchmark-environment"
       ],
-      "files_to_create": [],
-      "files_to_modify": [
-        "pom.xml"
-      ]
+      "acceptance_criteria": [
+        "支援 --input 參數指定輸入日誌檔案",
+        "支援 --max-lines 參數限制處理行數",
+        "支援 --warmup 參數設定 warmup 行數",
+        "支援 --output 參數輸出 JSON 結果",
+        "使用與 Drain4J 相同的預設參數 (depth=4, sim_th=0.4, max_children=100)",
+        "測量並記錄記憶體使用量",
+        "輸出 BenchmarkResult 包含所有必要指標"
+      ],
+      "files_to_create": [
+        "benchmark/benchmark_drain3.py"
+      ],
+      "files_to_modify": []
     },
     {
-      "id": "TICKET-M5-013-drain-benchmark",
-      "title": "建立 DrainBenchmark 效能測試",
-      "description": "建立 DrainBenchmark 類別，使用 JMH 測試 DrainEngine 的效能，包含單行解析和批次解析測試。",
+      "id": "TICKET-604-jmh-comparison-benchmark",
+      "title": "建立 JMH 比較測試類別",
+      "description": "實作 Drain4JVsDrain3Benchmark JMH 測試類別，使用與 Drain3 相同的參數設定進行效能測試，支援不同資料集與規模的參數化測試。",
       "type": "test",
-      "priority": 2,
-      "estimated_complexity": "medium",
-      "dependencies": [
-        "TICKET-M5-012-jmh-dependency"
-      ],
-      "acceptance_criteria": [
-        "DrainBenchmark 類別建立完成",
-        "使用 @BenchmarkMode(Mode.Throughput)",
-        "parseSingleLog() 測試方法實作",
-        "parseBatch100() 測試方法實作",
-        "支援不同的 maskRuleCount 參數 (10, 50, 100)",
-        "可以透過 main() 方法執行"
-      ],
-      "files_to_create": [
-        "src/test/java/com/cht/drain4j/bench/DrainBenchmark.java"
-      ],
-      "files_to_modify": []
-    },
-    {
-      "id": "TICKET-M5-014-mask-benchmark",
-      "title": "建立 MaskBenchmark 效能測試",
-      "description": "建立 MaskBenchmark 類別，使用 JMH 測試 LogMasker 和 CapturingLogMasker 的效能。",
-      "type": "test",
-      "priority": 2,
-      "estimated_complexity": "medium",
-      "dependencies": [
-        "TICKET-M5-012-jmh-dependency"
-      ],
-      "acceptance_criteria": [
-        "MaskBenchmark 類別建立完成",
-        "maskSimple() 測試方法實作",
-        "maskWithCapture() 測試方法實作",
-        "包含多種測試輸入（IP、UUID、HEX、EMAIL 等）"
-      ],
-      "files_to_create": [
-        "src/test/java/com/cht/drain4j/bench/MaskBenchmark.java"
-      ],
-      "files_to_modify": []
-    },
-    {
-      "id": "TICKET-M5-015-benchmark-maven-profile",
-      "title": "新增 Maven benchmark profile",
-      "description": "在 pom.xml 中新增 benchmark profile，方便執行 JMH 效能測試。",
-      "type": "feature",
-      "priority": 3,
-      "estimated_complexity": "low",
-      "dependencies": [
-        "TICKET-M5-013-drain-benchmark",
-        "TICKET-M5-014-mask-benchmark"
-      ],
-      "acceptance_criteria": [
-        "benchmark profile 建立完成",
-        "可以透過 mvn exec:exec -Pbenchmark 執行",
-        "輸出 JMH 結果 JSON 檔案"
-      ],
-      "files_to_create": [],
-      "files_to_modify": [
-        "pom.xml"
-      ]
-    },
-    {
-      "id": "TICKET-M5-016-memory-optimization-pattern",
-      "title": "優化 Pattern 預編譯",
-      "description": "檢查並優化程式碼中的正規表達式使用，確保 Pattern 都是預編譯的靜態常量，避免重複編譯。",
-      "type": "refactor",
-      "priority": 2,
-      "estimated_complexity": "medium",
-      "dependencies": [],
-      "acceptance_criteria": [
-        "所有正規表達式都使用預編譯的 Pattern",
-        "Pattern 是 private static final",
-        "沒有在方法內部使用 String.split() 搭配 regex",
-        "效能測試驗證改善"
-      ],
-      "files_to_create": [],
-      "files_to_modify": [
-        "src/main/java/com/cht/drain4j/core/DrainEngine.java",
-        "src/main/java/com/cht/drain4j/mask/LogMasker.java",
-        "src/main/java/com/cht/drain4j/mask/CapturingLogMasker.java"
-      ]
-    },
-    {
-      "id": "TICKET-M5-017-memory-optimization-stringbuilder",
-      "title": "優化 StringBuilder 重用",
-      "description": "使用 ThreadLocal StringBuilder 來重用字串建構器，減少記憶體分配。",
-      "type": "refactor",
-      "priority": 3,
-      "estimated_complexity": "medium",
-      "dependencies": [],
-      "acceptance_criteria": [
-        "使用 ThreadLocal<StringBuilder> 重用",
-        "StringBuilder 初始容量設定合理 (256)",
-        "每次使用前正確 reset",
-        "效能測試驗證改善"
-      ],
-      "files_to_create": [],
-      "files_to_modify": [
-        "src/main/java/com/cht/drain4j/mask/CapturingLogMasker.java"
-      ]
-    },
-    {
-      "id": "TICKET-M5-018-token-pool",
-      "title": "實作 TokenPool 字串池",
-      "description": "建立 TokenPool 類別，用於 intern 常見的 token，減少重複字串的記憶體使用。",
-      "type": "feature",
-      "priority": 3,
-      "estimated_complexity": "medium",
-      "dependencies": [],
-      "acceptance_criteria": [
-        "TokenPool 類別建立完成",
-        "使用 ConcurrentHashMap 確保執行緒安全",
-        "intern() 方法正確運作",
-        "可選擇性整合到 DrainEngine"
-      ],
-      "files_to_create": [
-        "src/main/java/com/cht/drain4j/internal/TokenPool.java"
-      ],
-      "files_to_modify": []
-    },
-    {
-      "id": "TICKET-M5-019-token-pool-test",
-      "title": "建立 TokenPool 單元測試",
-      "description": "為 TokenPool 類別建立單元測試。",
-      "type": "test",
-      "priority": 3,
-      "estimated_complexity": "low",
-      "dependencies": [
-        "TICKET-M5-018-token-pool"
-      ],
-      "acceptance_criteria": [
-        "測試 intern 功能",
-        "測試重複字串只保留一份",
-        "測試併發安全性"
-      ],
-      "files_to_create": [
-        "src/test/java/com/cht/drain4j/internal/TokenPoolTest.java"
-      ],
-      "files_to_modify": []
-    },
-    {
-      "id": "TICKET-M5-020-basic-usage-example",
-      "title": "建立 BasicUsage 範例程式",
-      "description": "建立 BasicUsage.java 範例程式，展示 Drain4J 的基本使用方式。",
-      "type": "docs",
-      "priority": 2,
-      "estimated_complexity": "low",
-      "dependencies": [],
-      "acceptance_criteria": [
-        "BasicUsage.java 範例程式建立完成",
-        "包含完整的設定和使用流程",
-        "包含適當的註解說明",
-        "可以成功編譯和執行"
-      ],
-      "files_to_create": [
-        "examples/BasicUsage.java"
-      ],
-      "files_to_modify": []
-    },
-    {
-      "id": "TICKET-M5-021-javadoc",
-      "title": "撰寫 JavaDoc 文件",
-      "description": "為所有公開 API 撰寫完整的 JavaDoc 文件。",
-      "type": "docs",
       "priority": 2,
       "estimated_complexity": "high",
-      "dependencies": [],
-      "acceptance_criteria": [
-        "所有 public class 有 JavaDoc",
-        "所有 public method 有 JavaDoc",
-        "所有 public field 有 JavaDoc",
-        "JavaDoc 包含 @param、@return、@throws 等標籤",
-        "mvn javadoc:javadoc 執行成功"
-      ],
-      "files_to_create": [],
-      "files_to_modify": [
-        "src/main/java/com/cht/drain4j/core/DrainEngine.java",
-        "src/main/java/com/cht/drain4j/config/DrainConfig.java",
-        "src/main/java/com/cht/drain4j/config/MaskConfig.java",
-        "src/main/java/com/cht/drain4j/model/ParseResult.java",
-        "src/main/java/com/cht/drain4j/mask/LogMasker.java",
-        "src/main/java/com/cht/drain4j/mask/CapturingLogMasker.java"
-      ]
-    },
-    {
-      "id": "TICKET-M5-022-readme",
-      "title": "撰寫 README 文件",
-      "description": "撰寫完整的 README.md 文件，包含專案介紹、安裝方式、快速開始、API 說明等。",
-      "type": "docs",
-      "priority": 2,
-      "estimated_complexity": "medium",
       "dependencies": [
-        "TICKET-M5-020-basic-usage-example"
+        "TICKET-601-benchmark-data-loader"
       ],
       "acceptance_criteria": [
-        "README.md 內容完整",
-        "包含專案介紹",
-        "包含 Maven 安裝方式",
-        "包含快速開始範例",
-        "包含設定說明",
-        "包含 API 參考連結"
-      ],
-      "files_to_create": [],
-      "files_to_modify": [
-        "README.md"
-      ]
-    },
-    {
-      "id": "TICKET-M5-023-github-actions-ci",
-      "title": "建立 GitHub Actions CI 設定",
-      "description": "建立 .github/workflows/ci.yml 設定檔，設定自動化建置、測試和覆蓋率報告。",
-      "type": "feature",
-      "priority": 2,
-      "estimated_complexity": "medium",
-      "dependencies": [],
-      "acceptance_criteria": [
-        "ci.yml 設定檔建立完成",
-        "push 和 pull_request 觸發 CI",
-        "使用 JDK 17 (temurin)",
-        "執行 Maven build",
-        "執行單元測試",
-        "執行整合測試",
-        "上傳覆蓋率到 Codecov"
+        "使用 @Param 支援 10000, 100000, 1000000 行數測試",
+        "使用 @Param 支援 synthetic, apache, hdfs 資料集",
+        "設定與 Drain3 相同參數 (maxDepth=4, maxChildren=100, simTh=0.4)",
+        "實作 parseSequential 單行解析測試",
+        "實作 parseBatch1000 批次解析測試",
+        "輸出 JSON 格式結果至 target/drain4j-benchmark-result.json",
+        "JMH 設定: warmup=3 iterations, measurement=5 iterations"
       ],
       "files_to_create": [
-        ".github/workflows/ci.yml"
+        "src/test/java/com/cht/drain4j/bench/Drain4JVsDrain3Benchmark.java"
+      ],
+      "files_to_modify": [
+        "pom.xml"
+      ]
+    },
+    {
+      "id": "TICKET-605-correctness-validator-java",
+      "title": "實作正確性驗證器 (Java)",
+      "description": "實作 CorrectnessValidator 類別，用於比較 Drain4J 與 Drain3 的輸出結果，驗證叢集數量、模板相似度、叢集分配準確度。",
+      "type": "feature",
+      "priority": 3,
+      "estimated_complexity": "high",
+      "dependencies": [
+        "TICKET-601-benchmark-data-loader"
+      ],
+      "acceptance_criteria": [
+        "可載入 Drain3 輸出的 JSON 結果",
+        "計算 Drain4J 與 Drain3 叢集數量差異",
+        "實作模板相似度計算 (使用 Jaccard 或編輯距離)",
+        "實作叢集分配一致性計算",
+        "輸出 ValidationResult 包含所有驗證指標",
+        "叢集數量差異目標 < 5%"
+      ],
+      "files_to_create": [
+        "src/test/java/com/cht/drain4j/bench/CorrectnessValidator.java"
       ],
       "files_to_modify": []
     },
     {
-      "id": "TICKET-M5-024-github-actions-benchmark",
-      "title": "建立 GitHub Actions Benchmark 設定",
-      "description": "在 ci.yml 中新增 benchmark job，在 main 分支 push 時執行效能測試並儲存結果。",
+      "id": "TICKET-606-correctness-validator-python",
+      "title": "撰寫 Drain3 輸出腳本",
+      "description": "實作 Python 腳本 validate_correctness.py，用於輸出 Drain3 的詳細叢集結果 (包含每行的 cluster_id 與 template)，供 Java 正確性驗證器比對使用。",
       "type": "feature",
       "priority": 3,
-      "estimated_complexity": "medium",
+      "estimated_complexity": "low",
       "dependencies": [
-        "TICKET-M5-023-github-actions-ci",
-        "TICKET-M5-015-benchmark-maven-profile"
+        "TICKET-602-python-benchmark-environment"
       ],
       "acceptance_criteria": [
-        "benchmark job 設定完成",
-        "只在 main 分支 push 時執行",
-        "依賴 build job 成功",
-        "執行 JMH benchmark",
-        "使用 benchmark-action 儲存結果"
+        "支援 --input 參數指定輸入日誌檔案",
+        "支援 --output 參數輸出 JSON 結果",
+        "支援 --max-lines 參數限制處理行數",
+        "輸出包含 total_lines, cluster_count, clusters 列表, line_results 列表",
+        "每個 cluster 包含 id, size, template",
+        "每個 line_result 包含 line_number, cluster_id, template"
       ],
-      "files_to_create": [],
-      "files_to_modify": [
-        ".github/workflows/ci.yml"
-      ]
+      "files_to_create": [
+        "benchmark/validate_correctness.py"
+      ],
+      "files_to_modify": []
     },
     {
-      "id": "TICKET-M5-025-integration-test-profile",
-      "title": "建立整合測試 Maven profile",
-      "description": "在 pom.xml 中建立 integration-tests profile，用於執行整合測試。",
+      "id": "TICKET-607-benchmark-report-generator",
+      "title": "建立比較報告產生器",
+      "description": "實作 BenchmarkReportGenerator 類別，讀取 Drain4J JMH 結果與 Drain3 結果，產生 Markdown 格式的效能比較報告，包含吞吐量、延遲、記憶體使用量、叢集比較與結論。",
+      "type": "feature",
+      "priority": 4,
+      "estimated_complexity": "medium",
+      "dependencies": [
+        "TICKET-603-drain3-benchmark-script",
+        "TICKET-604-jmh-comparison-benchmark"
+      ],
+      "acceptance_criteria": [
+        "可解析 JMH JSON 輸出格式",
+        "可解析 Drain3 benchmark 輸出格式",
+        "產生包含測試環境資訊的報告",
+        "產生效能比較表格 (吞吐量、延遲、記憶體)",
+        "計算並顯示改善比例",
+        "產生叢集比較表格",
+        "產生自動化結論",
+        "輸出 Markdown 格式報告"
+      ],
+      "files_to_create": [
+        "src/test/java/com/cht/drain4j/bench/BenchmarkReportGenerator.java"
+      ],
+      "files_to_modify": []
+    },
+    {
+      "id": "TICKET-608-run-benchmark-script",
+      "title": "建立自動化執行腳本",
+      "description": "撰寫 bash 腳本 run_benchmark.sh，自動化執行完整的基準測試流程：執行 Drain3 測試、執行 Drain4J JMH 測試、產生比較報告。",
+      "type": "feature",
+      "priority": 4,
+      "estimated_complexity": "low",
+      "dependencies": [
+        "TICKET-603-drain3-benchmark-script",
+        "TICKET-604-jmh-comparison-benchmark",
+        "TICKET-607-benchmark-report-generator"
+      ],
+      "acceptance_criteria": [
+        "支援指定資料集參數 (預設 synthetic)",
+        "支援指定日誌行數參數 (預設 100000)",
+        "自動建立結果目錄",
+        "依序執行 Drain3 benchmark、Drain4J benchmark、報告產生",
+        "顯示清楚的執行進度訊息",
+        "腳本具有可執行權限"
+      ],
+      "files_to_create": [
+        "benchmark/run_benchmark.sh"
+      ],
+      "files_to_modify": []
+    },
+    {
+      "id": "TICKET-609-download-loghub-datasets",
+      "title": "建立資料集下載腳本",
+      "description": "撰寫腳本用於下載 LogHub 標準日誌資料集 (HDFS、Hadoop、Spark、BGL、Apache)，並解壓縮至 benchmark-data 目錄。",
       "type": "feature",
       "priority": 2,
       "estimated_complexity": "low",
       "dependencies": [],
       "acceptance_criteria": [
-        "integration-tests profile 建立完成",
-        "可以透過 mvn verify -Pintegration-tests 執行",
-        "只執行 *IT.java 或 *IntegrationTest.java 測試"
+        "可下載 HDFS 資料集",
+        "可下載 Hadoop 資料集",
+        "可下載 Apache 資料集",
+        "支援選擇性下載特定資料集",
+        "自動解壓縮 .tar.gz 檔案",
+        "顯示下載進度"
+      ],
+      "files_to_create": [
+        "benchmark/download_datasets.sh"
+      ],
+      "files_to_modify": []
+    },
+    {
+      "id": "TICKET-610-benchmark-integration-test",
+      "title": "建立基準測試整合測試",
+      "description": "撰寫整合測試驗證完整的基準測試流程可正常運作，包含資料載入、Drain4J 執行、結果輸出。",
+      "type": "test",
+      "priority": 4,
+      "estimated_complexity": "medium",
+      "dependencies": [
+        "TICKET-601-benchmark-data-loader",
+        "TICKET-604-jmh-comparison-benchmark",
+        "TICKET-605-correctness-validator-java"
+      ],
+      "acceptance_criteria": [
+        "測試 BenchmarkDataLoader 載入合成資料",
+        "測試 BenchmarkDataLoader 載入真實資料 (若存在)",
+        "測試 CorrectnessValidator 驗證邏輯",
+        "測試整合流程可正常執行",
+        "測試異常處理 (檔案不存在等)"
+      ],
+      "files_to_create": [
+        "src/test/java/com/cht/drain4j/bench/BenchmarkIntegrationTest.java"
+      ],
+      "files_to_modify": []
+    },
+    {
+      "id": "TICKET-611-pom-benchmark-dependencies",
+      "title": "更新 POM 加入基準測試依賴",
+      "description": "更新 pom.xml 加入基準測試所需的依賴，包含 JMH 相關套件、Jackson JSON 處理套件。確保 benchmark 相關類別可正常編譯與執行。",
+      "type": "feature",
+      "priority": 1,
+      "estimated_complexity": "low",
+      "dependencies": [],
+      "acceptance_criteria": [
+        "加入 JMH core 依賴",
+        "加入 JMH annotation processor 依賴",
+        "加入 Jackson databind 依賴 (若尚未存在)",
+        "配置 maven-shade-plugin 用於產生 benchmark JAR",
+        "執行 mvn compile 成功",
+        "執行 mvn test 成功"
       ],
       "files_to_create": [],
       "files_to_modify": [
@@ -526,52 +253,90 @@
       ]
     },
     {
-      "id": "TICKET-M5-026-codecov-integration",
-      "title": "整合 Codecov 覆蓋率報告",
-      "description": "設定 JaCoCo 產生覆蓋率報告，並整合 Codecov。",
+      "id": "TICKET-612-benchmark-documentation",
+      "title": "撰寫基準測試使用文件",
+      "description": "撰寫 benchmark/README.md 說明如何執行基準測試，包含環境需求、執行步驟、結果解讀。",
+      "type": "docs",
+      "priority": 5,
+      "estimated_complexity": "low",
+      "dependencies": [
+        "TICKET-608-run-benchmark-script"
+      ],
+      "acceptance_criteria": [
+        "說明 Python 環境需求與安裝步驟",
+        "說明如何下載標準資料集",
+        "說明如何執行基準測試腳本",
+        "說明結果檔案位置與格式",
+        "說明如何解讀比較報告",
+        "提供快速開始範例"
+      ],
+      "files_to_create": [
+        "benchmark/README.md"
+      ],
+      "files_to_modify": []
+    },
+    {
+      "id": "TICKET-613-memory-measurement",
+      "title": "加入 Drain4J 記憶體使用量測量",
+      "description": "在 JMH 基準測試中加入記憶體使用量測量功能，以便與 Drain3 進行公平比較。可使用 JMH 的 GC profiler 或自定義測量方式。",
       "type": "feature",
       "priority": 3,
       "estimated_complexity": "medium",
       "dependencies": [
-        "TICKET-M5-023-github-actions-ci"
+        "TICKET-604-jmh-comparison-benchmark"
       ],
       "acceptance_criteria": [
-        "JaCoCo 設定完成",
-        "mvn test 產生覆蓋率報告",
-        "Codecov 可以讀取報告",
-        "覆蓋率徽章可顯示在 README"
+        "測量 heap 記憶體使用量",
+        "測量 non-heap 記憶體使用量",
+        "記錄峰值記憶體使用量",
+        "將記憶體指標加入輸出結果",
+        "可與 Drain3 記憶體指標進行比較"
       ],
       "files_to_create": [],
       "files_to_modify": [
-        "pom.xml",
-        "README.md"
+        "src/test/java/com/cht/drain4j/bench/Drain4JVsDrain3Benchmark.java"
       ]
     },
     {
-      "id": "TICKET-M5-027-final-validation",
-      "title": "最終驗收測試",
-      "description": "執行所有測試，確保 Milestone 5 的所有驗收標準都已達成。",
-      "type": "test",
-      "priority": 1,
+      "id": "TICKET-614-benchmark-ci-integration",
+      "title": "整合基準測試至 CI 流程",
+      "description": "更新 GitHub Actions CI 流程，加入基準測試執行步驟 (使用小規模資料集)，確保效能不會在開發過程中退化。",
+      "type": "feature",
+      "priority": 5,
       "estimated_complexity": "medium",
       "dependencies": [
-        "TICKET-M5-008-fuzz-concurrent-parsing",
-        "TICKET-M5-011-integrate-input-guard",
-        "TICKET-M5-015-benchmark-maven-profile",
-        "TICKET-M5-021-javadoc",
-        "TICKET-M5-022-readme",
-        "TICKET-M5-024-github-actions-benchmark"
+        "TICKET-608-run-benchmark-script",
+        "TICKET-611-pom-benchmark-dependencies"
       ],
       "acceptance_criteria": [
-        "Fuzz 測試通過，無崩潰或異常",
-        "輸入驗證正確處理邊界情況",
-        "JMH 效能測試建立基準線",
-        "記憶體使用在合理範圍內",
-        "文件完整且範例可運行",
-        "CI/CD 管道正常運作",
-        "所有測試覆蓋率 > 80%"
+        "CI 中執行小規模基準測試 (10000 行)",
+        "設定效能閾值警告 (吞吐量下降 > 20%)",
+        "保存基準測試結果 artifact",
+        "CI 執行時間增加不超過 5 分鐘"
       ],
       "files_to_create": [],
+      "files_to_modify": [
+        ".github/workflows/ci.yml"
+      ]
+    },
+    {
+      "id": "TICKET-615-template-similarity-algorithm",
+      "title": "實作模板相似度計算演算法",
+      "description": "實作用於比較 Drain4J 與 Drain3 模板輸出的相似度計算演算法，支援 Jaccard 相似度與 Levenshtein 編輯距離兩種方式。",
+      "type": "feature",
+      "priority": 3,
+      "estimated_complexity": "medium",
+      "dependencies": [],
+      "acceptance_criteria": [
+        "實作 Jaccard 相似度計算 (基於 token)",
+        "實作 Levenshtein 編輯距離計算",
+        "支援比較模板集合的整體相似度",
+        "處理萬用字元 (*) 的比較邏輯",
+        "單元測試覆蓋各種邊界情況"
+      ],
+      "files_to_create": [
+        "src/test/java/com/cht/drain4j/bench/TemplateSimilarity.java"
+      ],
       "files_to_modify": []
     }
   ]
