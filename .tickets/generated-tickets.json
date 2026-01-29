@@ -1,303 +1,432 @@
 {
   "tickets": [
     {
-      "id": "TICKET-M3-001-mask-capture-record",
-      "title": "建立 MaskCapture 記錄類別",
-      "description": "建立 MaskCapture record 類別，用於儲存單一遮罩捕獲結果，包含遮罩類型、原始值以及在原始字串中的位置資訊。",
+      "id": "TICKET-M4-001-mask-config-provider-interface",
+      "title": "建立 MaskConfigProvider 介面",
+      "description": "定義遮罩設定提供者介面，支援不同的設定來源（檔案、資料庫、遠端服務等）。介面包含 load()、version() 和 checkForUpdate() 方法。",
       "type": "feature",
       "priority": 1,
       "estimated_complexity": "low",
       "dependencies": [],
       "acceptance_criteria": [
-        "MaskCapture record 包含 maskType, originalValue, startIndex, endIndex 欄位",
-        "類別位於 com.cht.drain4j.extract 套件",
-        "所有欄位都有適當的 Javadoc 說明"
+        "MaskConfigProvider 介面包含 load() 方法回傳 MaskConfig",
+        "MaskConfigProvider 介面包含 version() 方法回傳 long 版本號",
+        "MaskConfigProvider 介面包含 default checkForUpdate() 方法",
+        "介面有完整的 JavaDoc 說明"
       ],
       "files_to_create": [
-        "src/main/java/com/cht/drain4j/extract/MaskCapture.java"
+        "src/main/java/com/cht/drain4j/config/MaskConfigProvider.java"
       ],
       "files_to_modify": []
     },
     {
-      "id": "TICKET-M3-002-mask-result-record",
-      "title": "建立 MaskResult 記錄類別",
-      "description": "建立 MaskResult record 類別，用於封裝遮罩結果，包含遮罩後的字串以及所有捕獲的 MaskCapture 列表。",
+      "id": "TICKET-M4-002-static-mask-config-provider",
+      "title": "實作 StaticMaskConfigProvider",
+      "description": "實作靜態設定提供者，不支援熱更新，用於固定設定場景。",
       "type": "feature",
       "priority": 1,
       "estimated_complexity": "low",
       "dependencies": [
-        "TICKET-M3-001-mask-capture-record"
+        "TICKET-M4-001-mask-config-provider-interface"
       ],
       "acceptance_criteria": [
-        "MaskResult record 包含 maskedLine 和 captures 欄位",
-        "提供 static empty() 工廠方法",
-        "類別位於 com.cht.drain4j.extract 套件"
+        "StaticMaskConfigProvider 實作 MaskConfigProvider 介面",
+        "建構子接受 MaskConfig 參數",
+        "version() 回傳建構時的時間戳",
+        "load() 回傳傳入的 MaskConfig"
       ],
       "files_to_create": [
-        "src/main/java/com/cht/drain4j/extract/MaskResult.java"
+        "src/main/java/com/cht/drain4j/config/StaticMaskConfigProvider.java"
       ],
       "files_to_modify": []
     },
     {
-      "id": "TICKET-M3-003-masker-interface-update",
-      "title": "更新 Masker 介面新增 maskWithCapture 方法",
-      "description": "擴充 Masker 介面，新增 maskWithCapture 方法以支援在遮罩時同時捕獲原始值。",
+      "id": "TICKET-M4-003-file-mask-config-provider",
+      "title": "實作 FileMaskConfigProvider",
+      "description": "實作從 JSON 檔案載入設定的提供者，支援檔案變更偵測。",
       "type": "feature",
       "priority": 1,
-      "estimated_complexity": "low",
+      "estimated_complexity": "medium",
       "dependencies": [
-        "TICKET-M3-002-mask-result-record"
+        "TICKET-M4-001-mask-config-provider-interface"
       ],
       "acceptance_criteria": [
-        "Masker 介面新增 maskWithCapture(String raw) 方法，回傳 MaskResult",
-        "保持原有 mask() 和 getVersion() 方法不變",
-        "方法有完整的 Javadoc 說明"
-      ],
-      "files_to_create": [],
-      "files_to_modify": [
-        "src/main/java/com/cht/drain4j/mask/Masker.java"
-      ]
-    },
-    {
-      "id": "TICKET-M3-004-capturing-log-masker",
-      "title": "實作 CapturingLogMasker 類別",
-      "description": "實作支援參數捕獲的 CapturingLogMasker 類別，在遮罩過程中記錄所有被遮罩的原始值及其位置。需處理多個規則的順序執行、位置偏移計算、以及按原始位置排序。",
-      "type": "feature",
-      "priority": 1,
-      "estimated_complexity": "high",
-      "dependencies": [
-        "TICKET-M3-003-masker-interface-update"
-      ],
-      "acceptance_criteria": [
-        "實作 Masker 介面",
-        "mask() 方法維持原有行為",
-        "maskWithCapture() 正確捕獲所有遮罩值",
-        "正確處理多個遮罩規則的順序執行",
-        "正確計算原始字串中的位置（處理替換造成的偏移）",
-        "捕獲結果按原始位置排序",
-        "支援同一類型多次出現的情況"
+        "FileMaskConfigProvider 實作 MaskConfigProvider 介面",
+        "支援 File 和 String path 兩種建構方式",
+        "使用 Jackson ObjectMapper 解析 JSON",
+        "version() 回傳檔案的 lastModified 時間戳",
+        "load() 失敗時拋出適當的 RuntimeException"
       ],
       "files_to_create": [
-        "src/main/java/com/cht/drain4j/mask/CapturingLogMasker.java"
+        "src/main/java/com/cht/drain4j/config/FileMaskConfigProvider.java"
       ],
       "files_to_modify": []
     },
     {
-      "id": "TICKET-M3-005-capturing-log-masker-test",
-      "title": "CapturingLogMasker 單元測試",
-      "description": "為 CapturingLogMasker 撰寫完整的單元測試，涵蓋基本捕獲、多類型捕獲、同類型多次出現等情況。",
+      "id": "TICKET-M4-004-config-provider-test",
+      "title": "設定提供者單元測試",
+      "description": "為 StaticMaskConfigProvider 和 FileMaskConfigProvider 撰寫單元測試。",
       "type": "test",
       "priority": 2,
       "estimated_complexity": "medium",
       "dependencies": [
-        "TICKET-M3-004-capturing-log-masker"
+        "TICKET-M4-002-static-mask-config-provider",
+        "TICKET-M4-003-file-mask-config-provider"
       ],
       "acceptance_criteria": [
-        "測試基本的遮罩與捕獲功能",
-        "測試多種不同類型的遮罩規則",
-        "測試同一類型多次出現的情況",
-        "測試空字串和 null 的處理",
-        "測試位置資訊的正確性",
-        "所有測試通過"
+        "測試 StaticMaskConfigProvider 的 load() 和 version()",
+        "測試 FileMaskConfigProvider 從檔案載入設定",
+        "測試 FileMaskConfigProvider 的版本偵測功能",
+        "測試 checkForUpdate() 的行為",
+        "測試檔案不存在時的錯誤處理"
       ],
       "files_to_create": [
-        "src/test/java/com/cht/drain4j/mask/CapturingLogMaskerTest.java"
+        "src/test/java/com/cht/drain4j/config/MaskConfigProviderTest.java"
       ],
       "files_to_modify": []
     },
     {
-      "id": "TICKET-M3-006-extracted-parameter-record",
-      "title": "建立 ExtractedParameter 記錄類別",
-      "description": "建立 ExtractedParameter record 類別，用於表示萃取的參數，包含位置、類型、原始值和遮罩後的值。",
+      "id": "TICKET-M4-005-masker-holder-record",
+      "title": "建立 MaskerHolder 不可變容器",
+      "description": "建立 MaskerHolder record 作為不可變的 Masker 容器，用於原子性交換。包含 masker、version、versionNumber 和 loadedAtEpochMillis 欄位。",
+      "type": "feature",
+      "priority": 1,
+      "estimated_complexity": "low",
+      "dependencies": [],
+      "acceptance_criteria": [
+        "MaskerHolder 是 Java record 類型",
+        "包含 masker、version、versionNumber、loadedAtEpochMillis 四個欄位",
+        "提供便捷建構子接受 Masker 和 versionNumber",
+        "便捷建構子自動設定 loadedAtEpochMillis 為當前時間"
+      ],
+      "files_to_create": [
+        "src/main/java/com/cht/drain4j/mask/MaskerHolder.java"
+      ],
+      "files_to_modify": []
+    },
+    {
+      "id": "TICKET-M4-006-hot-reload-listener-interface",
+      "title": "建立 HotReloadListener 介面",
+      "description": "定義熱更新事件監聽器介面，包含 onReloadSuccess 和 onReloadFailure 回呼方法。",
       "type": "feature",
       "priority": 2,
       "estimated_complexity": "low",
       "dependencies": [],
       "acceptance_criteria": [
-        "ExtractedParameter record 包含 position, type, originalValue, maskedValue 欄位",
-        "類別位於 com.cht.drain4j.extract 套件",
-        "所有欄位都有適當的 Javadoc 說明"
+        "HotReloadListener 介面定義 onReloadSuccess(oldVersion, newVersion) 方法",
+        "HotReloadListener 介面定義 onReloadFailure(Exception) 方法",
+        "可作為 HotReloadableDrainEngine 的內部介面或獨立介面"
       ],
-      "files_to_create": [
-        "src/main/java/com/cht/drain4j/extract/ExtractedParameter.java"
-      ],
+      "files_to_create": [],
       "files_to_modify": []
     },
     {
-      "id": "TICKET-M3-007-parameter-extractor",
-      "title": "實作 ParameterExtractor 類別",
-      "description": "實作參數萃取器，從模板 tokens、輸入 tokens 和 MaskCapture 列表中萃取參數。需處理有型別的 placeholder（如 <IP>、<NUM>）和通用萬用字元（<*>）。",
-      "type": "feature",
-      "priority": 2,
-      "estimated_complexity": "medium",
-      "dependencies": [
-        "TICKET-M3-001-mask-capture-record",
-        "TICKET-M3-006-extracted-parameter-record"
-      ],
-      "acceptance_criteria": [
-        "正確萃取有型別的 placeholder 參數",
-        "正確萃取通用萬用字元 <*> 參數",
-        "正確處理多個相同類型的 placeholder（按順序對應）",
-        "當 template 和 input tokens 長度不符時回傳空列表",
-        "正確處理混合的參數類型"
-      ],
-      "files_to_create": [
-        "src/main/java/com/cht/drain4j/extract/ParameterExtractor.java"
-      ],
-      "files_to_modify": []
-    },
-    {
-      "id": "TICKET-M3-008-parameter-extractor-test",
-      "title": "ParameterExtractor 單元測試",
-      "description": "為 ParameterExtractor 撰寫完整的單元測試，涵蓋有型別參數、萬用字元、混合參數等情況。",
-      "type": "test",
-      "priority": 2,
-      "estimated_complexity": "medium",
-      "dependencies": [
-        "TICKET-M3-007-parameter-extractor"
-      ],
-      "acceptance_criteria": [
-        "測試有型別 placeholder 的參數萃取",
-        "測試通用萬用字元的參數萃取",
-        "測試混合參數類型的萃取",
-        "測試 tokens 長度不符的情況",
-        "測試無參數的情況",
-        "所有測試通過"
-      ],
-      "files_to_create": [
-        "src/test/java/com/cht/drain4j/extract/ParameterExtractorTest.java"
-      ],
-      "files_to_modify": []
-    },
-    {
-      "id": "TICKET-M3-009-parse-result-update",
-      "title": "更新 ParseResult 增加參數支援",
-      "description": "更新 ParseResult record，新增 parameters 欄位以及 getParameterValues() 便利方法。",
-      "type": "feature",
-      "priority": 2,
-      "estimated_complexity": "medium",
-      "dependencies": [
-        "TICKET-M3-006-extracted-parameter-record"
-      ],
-      "acceptance_criteria": [
-        "ParseResult 新增 parameters 欄位（List<ExtractedParameter>）",
-        "新增 getParameterValues() 便利方法回傳原始值列表",
-        "更新現有的 factory methods 以支援新欄位",
-        "維持向後相容性（如有必要提供預設值）"
-      ],
-      "files_to_create": [],
-      "files_to_modify": [
-        "src/main/java/com/cht/drain4j/model/ParseResult.java"
-      ]
-    },
-    {
-      "id": "TICKET-M3-010-parse-result-test-update",
-      "title": "更新 ParseResult 測試",
-      "description": "更新 ParseResult 的單元測試以涵蓋新增的 parameters 欄位和 getParameterValues() 方法。",
-      "type": "test",
-      "priority": 3,
-      "estimated_complexity": "low",
-      "dependencies": [
-        "TICKET-M3-009-parse-result-update"
-      ],
-      "acceptance_criteria": [
-        "測試 parameters 欄位的存取",
-        "測試 getParameterValues() 方法",
-        "測試空參數列表的情況",
-        "所有既有測試仍通過"
-      ],
-      "files_to_create": [],
-      "files_to_modify": [
-        "src/test/java/com/cht/drain4j/model/ParseResultTest.java"
-      ]
-    },
-    {
-      "id": "TICKET-M3-011-log-masker-update",
-      "title": "更新 LogMasker 實作 maskWithCapture",
-      "description": "更新現有的 LogMasker 類別以實作新的 maskWithCapture 方法，可選擇直接委派給 CapturingLogMasker 或提供簡易實作。",
-      "type": "feature",
-      "priority": 2,
-      "estimated_complexity": "medium",
-      "dependencies": [
-        "TICKET-M3-003-masker-interface-update",
-        "TICKET-M3-004-capturing-log-masker"
-      ],
-      "acceptance_criteria": [
-        "LogMasker 實作 maskWithCapture 方法",
-        "既有的 mask() 行為不變",
-        "getVersion() 行為不變"
-      ],
-      "files_to_create": [],
-      "files_to_modify": [
-        "src/main/java/com/cht/drain4j/mask/LogMasker.java"
-      ]
-    },
-    {
-      "id": "TICKET-M3-012-drain-engine-integrate-parameter-extraction",
-      "title": "DrainEngine 整合參數萃取",
-      "description": "修改 DrainEngine 的 parse 方法，整合 ParameterExtractor 以在解析時萃取參數，並將結果包含在 ParseResult 中。",
+      "id": "TICKET-M4-007-hot-reloadable-drain-engine",
+      "title": "實作 HotReloadableDrainEngine 核心",
+      "description": "實作支援熱更新的 Drain 引擎，使用 AtomicReference 進行原子性交換，支援手動和自動重載。",
       "type": "feature",
       "priority": 1,
       "estimated_complexity": "high",
       "dependencies": [
-        "TICKET-M3-007-parameter-extractor",
-        "TICKET-M3-009-parse-result-update",
-        "TICKET-M3-011-log-masker-update"
+        "TICKET-M4-001-mask-config-provider-interface",
+        "TICKET-M4-005-masker-holder-record",
+        "TICKET-M4-006-hot-reload-listener-interface"
       ],
       "acceptance_criteria": [
-        "DrainEngine 新增 ParameterExtractor 欄位",
-        "parse 方法使用 maskWithCapture 取代 mask",
-        "parse 方法呼叫 ParameterExtractor.extract() 萃取參數",
-        "ParseResult 包含正確的參數資訊",
-        "既有的解析邏輯不受影響"
+        "實作 DrainParser 和 AutoCloseable 介面",
+        "使用 AtomicReference<MaskerHolder> 進行原子性交換",
+        "支援 MaskConfigProvider 依賴注入",
+        "實作 reload() 手動觸發重載方法",
+        "實作 checkAndReload() 私有方法進行版本檢查和重載",
+        "實作 getCurrentMaskVersion() 取得目前版本",
+        "實作 close() 正確關閉 ScheduledExecutorService"
+      ],
+      "files_to_create": [
+        "src/main/java/com/cht/drain4j/core/HotReloadableDrainEngine.java"
+      ],
+      "files_to_modify": []
+    },
+    {
+      "id": "TICKET-M4-008-hot-reloadable-engine-scheduler",
+      "title": "實作 HotReloadableDrainEngine 定時重載",
+      "description": "為 HotReloadableDrainEngine 加入定時檢查設定更新的功能，使用 ScheduledExecutorService。",
+      "type": "feature",
+      "priority": 2,
+      "estimated_complexity": "medium",
+      "dependencies": [
+        "TICKET-M4-007-hot-reloadable-drain-engine"
+      ],
+      "acceptance_criteria": [
+        "使用 ScheduledExecutorService 進行定時檢查",
+        "執行緒命名為 drain4j-reload 並設為 daemon",
+        "支援設定 reloadIntervalSeconds",
+        "reloadIntervalSeconds 為 0 時停用定時檢查",
+        "close() 時正確 shutdown 並等待最多 5 秒"
       ],
       "files_to_create": [],
       "files_to_modify": [
-        "src/main/java/com/cht/drain4j/core/DrainEngine.java"
+        "src/main/java/com/cht/drain4j/core/HotReloadableDrainEngine.java"
       ]
     },
     {
-      "id": "TICKET-M3-013-drain-engine-test-update",
-      "title": "更新 DrainEngine 測試涵蓋參數萃取",
-      "description": "更新 DrainEngine 的單元測試，新增參數萃取相關的測試案例。",
+      "id": "TICKET-M4-009-hot-reloadable-engine-builder",
+      "title": "實作 HotReloadableDrainEngine Builder",
+      "description": "為 HotReloadableDrainEngine 實作 Builder pattern，支援 fluent API 設定各項參數。",
+      "type": "feature",
+      "priority": 2,
+      "estimated_complexity": "medium",
+      "dependencies": [
+        "TICKET-M4-007-hot-reloadable-drain-engine"
+      ],
+      "acceptance_criteria": [
+        "Builder 支援設定 drainConfig",
+        "Builder 支援設定 maskConfigProvider（必填）",
+        "Builder 支援設定 metrics",
+        "Builder 支援設定 reloadListener",
+        "Builder 支援設定 reloadIntervalSeconds",
+        "build() 時驗證 configProvider 不為 null"
+      ],
+      "files_to_create": [],
+      "files_to_modify": [
+        "src/main/java/com/cht/drain4j/core/HotReloadableDrainEngine.java"
+      ]
+    },
+    {
+      "id": "TICKET-M4-010-hot-reloadable-engine-test",
+      "title": "HotReloadableDrainEngine 單元測試",
+      "description": "為 HotReloadableDrainEngine 撰寫完整的單元測試，包含手動重載和自動重載測試。",
       "type": "test",
       "priority": 2,
       "estimated_complexity": "medium",
       "dependencies": [
-        "TICKET-M3-012-drain-engine-integrate-parameter-extraction"
+        "TICKET-M4-007-hot-reloadable-drain-engine",
+        "TICKET-M4-008-hot-reloadable-engine-scheduler",
+        "TICKET-M4-009-hot-reloadable-engine-builder"
       ],
       "acceptance_criteria": [
-        "測試 parse 結果包含正確的參數",
-        "測試多種參數類型的萃取",
-        "測試無參數的情況",
-        "所有既有測試仍通過"
+        "測試手動 reload() 觸發設定重載",
+        "測試自動定時重載功能",
+        "測試 HotReloadListener 回呼",
+        "測試設定未變更時不重載",
+        "測試 close() 正確關閉資源",
+        "使用 @TempDir 進行檔案測試"
+      ],
+      "files_to_create": [
+        "src/test/java/com/cht/drain4j/core/HotReloadableDrainEngineTest.java"
+      ],
+      "files_to_modify": []
+    },
+    {
+      "id": "TICKET-M4-011-regex-validation-result-record",
+      "title": "建立 RegexValidator.ValidationResult record",
+      "description": "建立驗證結果 record，包含 valid、errors 和 warnings 欄位，以及靜態工廠方法。",
+      "type": "feature",
+      "priority": 2,
+      "estimated_complexity": "low",
+      "dependencies": [],
+      "acceptance_criteria": [
+        "ValidationResult 是 record 類型",
+        "包含 valid(boolean)、errors(List<String>)、warnings(List<String>) 欄位",
+        "提供 success() 靜態工廠方法",
+        "提供 failure(String) 靜態工廠方法",
+        "提供 withWarnings(List<String>) 靜態工廠方法"
+      ],
+      "files_to_create": [],
+      "files_to_modify": []
+    },
+    {
+      "id": "TICKET-M4-012-regex-validator",
+      "title": "實作 RegexValidator 基本驗證",
+      "description": "實作正規表達式安全驗證器，檢查 pattern 長度、語法正確性、危險構造和過於寬鬆的 pattern。",
+      "type": "feature",
+      "priority": 2,
+      "estimated_complexity": "medium",
+      "dependencies": [
+        "TICKET-M4-011-regex-validation-result-record"
+      ],
+      "acceptance_criteria": [
+        "檢查 pattern 長度不超過 500 字元",
+        "使用 Pattern.compile() 驗證語法",
+        "檢測危險的 pattern 如 (.+)+、(.*)*、(a+)+ 等",
+        "警告過於寬鬆的 pattern 如 .* 和 .+",
+        "建議數字 pattern 加入 word boundaries",
+        "回傳適當的 ValidationResult"
+      ],
+      "files_to_create": [
+        "src/main/java/com/cht/drain4j/mask/RegexValidator.java"
+      ],
+      "files_to_modify": []
+    },
+    {
+      "id": "TICKET-M4-013-regex-validator-performance-test",
+      "title": "實作 RegexValidator 效能測試功能",
+      "description": "為 RegexValidator 加入 validateWithPerformanceTest() 方法，測試 pattern 在實際資料上的執行效能。",
+      "type": "feature",
+      "priority": 3,
+      "estimated_complexity": "medium",
+      "dependencies": [
+        "TICKET-M4-012-regex-validator"
+      ],
+      "acceptance_criteria": [
+        "validateWithPerformanceTest() 接受 pattern 和測試資料",
+        "執行實際的 replaceAll 操作測試效能",
+        "每行超過 1ms 時發出警告",
+        "執行失敗時回傳 failure 結果",
+        "保留基本驗證的所有警告"
       ],
       "files_to_create": [],
       "files_to_modify": [
-        "src/test/java/com/cht/drain4j/core/DrainEngineTest.java"
+        "src/main/java/com/cht/drain4j/mask/RegexValidator.java"
       ]
     },
     {
-      "id": "TICKET-M3-014-parameter-extraction-integration-test",
-      "title": "參數萃取整合測試",
-      "description": "撰寫端到端的整合測試，驗證完整的參數萃取流程，從原始日誌輸入到最終的參數萃取結果。",
+      "id": "TICKET-M4-014-regex-validator-test",
+      "title": "RegexValidator 單元測試",
+      "description": "為 RegexValidator 撰寫完整的單元測試。",
       "type": "test",
       "priority": 3,
       "estimated_complexity": "medium",
       "dependencies": [
-        "TICKET-M3-012-drain-engine-integrate-parameter-extraction"
+        "TICKET-M4-012-regex-validator",
+        "TICKET-M4-013-regex-validator-performance-test"
       ],
       "acceptance_criteria": [
-        "測試完整的日誌解析與參數萃取流程",
-        "測試 IP、數字、UUID 等常見遮罩類型的參數萃取",
-        "測試相同模板多次解析的參數萃取一致性",
-        "測試混合參數（typed + wildcard）的萃取",
-        "驗證 milestone 文件中的所有驗收標準"
+        "測試有效 pattern 驗證通過",
+        "測試無效語法被拒絕",
+        "測試危險 pattern 產生警告",
+        "測試過長 pattern 被拒絕",
+        "測試效能驗證功能",
+        "測試過慢 pattern 產生警告"
       ],
       "files_to_create": [
-        "src/test/java/com/cht/drain4j/integration/ParameterExtractionIntegrationTest.java"
+        "src/test/java/com/cht/drain4j/mask/RegexValidatorTest.java"
       ],
       "files_to_modify": []
+    },
+    {
+      "id": "TICKET-M4-015-migration-result-records",
+      "title": "建立遷移工具結果 records",
+      "description": "建立 TemplateMappingResult 和 MigrationReport records，用於描述遷移結果。",
+      "type": "feature",
+      "priority": 3,
+      "estimated_complexity": "low",
+      "dependencies": [],
+      "acceptance_criteria": [
+        "TemplateMappingResult record 包含 templateMapping、clusterIdMapping、report",
+        "MigrationReport record 包含 totalOldTemplates、totalNewTemplates、mergedTemplates、splitTemplates、warnings"
+      ],
+      "files_to_create": [],
+      "files_to_modify": []
+    },
+    {
+      "id": "TICKET-M4-016-mask-migration-tool",
+      "title": "實作 MaskMigrationTool",
+      "description": "實作遮罩設定遷移工具，透過重新解析日誌建立舊設定到新設定的模板映射。",
+      "type": "feature",
+      "priority": 3,
+      "estimated_complexity": "high",
+      "dependencies": [
+        "TICKET-M4-015-migration-result-records"
+      ],
+      "acceptance_criteria": [
+        "buildMapping() 接受舊設定、新設定和日誌樣本",
+        "建立舊模板到新模板的映射",
+        "建立舊叢集 ID 到新叢集 ID 的映射",
+        "偵測並報告模板合併情況",
+        "偵測並報告模板分裂情況",
+        "回傳完整的 TemplateMappingResult"
+      ],
+      "files_to_create": [
+        "src/main/java/com/cht/drain4j/migrate/MaskMigrationTool.java"
+      ],
+      "files_to_modify": []
+    },
+    {
+      "id": "TICKET-M4-017-mask-migration-tool-test",
+      "title": "MaskMigrationTool 單元測試",
+      "description": "為 MaskMigrationTool 撰寫單元測試。",
+      "type": "test",
+      "priority": 3,
+      "estimated_complexity": "medium",
+      "dependencies": [
+        "TICKET-M4-016-mask-migration-tool"
+      ],
+      "acceptance_criteria": [
+        "測試正常的模板映射建立",
+        "測試模板合併情況的偵測",
+        "測試模板分裂情況的偵測",
+        "測試空日誌樣本的處理",
+        "測試 MigrationReport 的正確性"
+      ],
+      "files_to_create": [
+        "src/test/java/com/cht/drain4j/migrate/MaskMigrationToolTest.java"
+      ],
+      "files_to_modify": []
+    },
+    {
+      "id": "TICKET-M4-018-hot-reload-integration-test",
+      "title": "熱更新整合測試",
+      "description": "撰寫熱更新功能的整合測試，驗證完整的熱更新流程。",
+      "type": "test",
+      "priority": 2,
+      "estimated_complexity": "medium",
+      "dependencies": [
+        "TICKET-M4-010-hot-reloadable-engine-test",
+        "TICKET-M4-004-config-provider-test"
+      ],
+      "acceptance_criteria": [
+        "測試完整的熱更新流程",
+        "測試設定變更後解析結果的變化",
+        "測試原子性切換不影響進行中的解析",
+        "測試多執行緒環境下的熱更新安全性"
+      ],
+      "files_to_create": [
+        "src/test/java/com/cht/drain4j/core/HotReloadIntegrationTest.java"
+      ],
+      "files_to_modify": []
+    },
+    {
+      "id": "TICKET-M4-019-thread-safety-test",
+      "title": "執行緒安全測試",
+      "description": "撰寫多執行緒環境下的壓力測試，驗證熱更新的執行緒安全性。",
+      "type": "test",
+      "priority": 3,
+      "estimated_complexity": "high",
+      "dependencies": [
+        "TICKET-M4-018-hot-reload-integration-test"
+      ],
+      "acceptance_criteria": [
+        "多執行緒同時解析時不會發生 race condition",
+        "熱更新過程中解析操作不會失敗",
+        "熱更新過程中不會產生不一致的結果",
+        "使用 CountDownLatch 或 CyclicBarrier 進行同步測試"
+      ],
+      "files_to_create": [
+        "src/test/java/com/cht/drain4j/core/ThreadSafetyTest.java"
+      ],
+      "files_to_modify": []
+    },
+    {
+      "id": "TICKET-M4-020-documentation-update",
+      "title": "更新 Hot Reload 功能文件",
+      "description": "更新專案文件，說明熱更新功能的使用方式和最佳實踐。",
+      "type": "docs",
+      "priority": 4,
+      "estimated_complexity": "low",
+      "dependencies": [
+        "TICKET-M4-018-hot-reload-integration-test"
+      ],
+      "acceptance_criteria": [
+        "說明 MaskConfigProvider 的實作方式",
+        "說明 HotReloadableDrainEngine 的使用方式",
+        "說明 RegexValidator 的使用方式",
+        "說明 MaskMigrationTool 的使用方式",
+        "提供完整的使用範例"
+      ],
+      "files_to_create": [],
+      "files_to_modify": [
+        "README.md"
+      ]
     }
   ]
 }
