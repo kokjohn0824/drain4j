@@ -78,7 +78,7 @@ public final class Cluster {
      * @param templateTokens      模板 tokens 列表
      * @param size                叢集大小（匹配的日誌數量）
      * @param lastSeenEpochMillis 最後存取時間戳（epoch 毫秒）
-     * @throws IllegalArgumentException 若 templateTokens 為 null 或 size < 1
+     * @throws IllegalArgumentException 若 templateTokens 為 null 或 size &lt; 1
      */
     public Cluster(long id, List<String> templateTokens, long size, long lastSeenEpochMillis) {
         if (templateTokens == null) {
@@ -148,14 +148,14 @@ public final class Cluster {
 
     /**
      * 更新模板：比較輸入 tokens 與現有模板，將不匹配的位置替換為萬用字元。
-     * <p>
-     * 此方法會：
+     *
+     * <p>此方法會：</p>
      * <ul>
      *   <li>將 size 增加 1</li>
      *   <li>更新 lastSeenEpochMillis 為當前時間</li>
      *   <li>比較每個位置的 token，若不同則替換為萬用字元</li>
      * </ul>
-     * </p>
+     *
      * <p>
      * 注意：此方法假設輸入 tokens 的長度與模板長度相同。
      * 若長度不同，將只處理較短的部分。

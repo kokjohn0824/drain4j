@@ -8,17 +8,38 @@ import java.util.List;
  * 解析結果 record。
  * <p>
  * 包含日誌解析後的所有相關資訊，包括叢集 ID、模板、遮罩後日誌、
- * 萃取的參數、相似度等。
+ * 萃取的參數、相似度等。此 record 是 Drain 演算法解析單行日誌後
+ * 返回的完整結果。
  * </p>
  *
- * @param clusterId            叢集 ID
- * @param template             模板字串
- * @param maskedLine           遮罩後的日誌行
+ * <h2>使用範例</h2>
+ * <pre>{@code
+ * DrainEngine engine = new DrainEngine(config, masker);
+ * ParseResult result = engine.parse("User john logged in from 192.168.1.100");
+ *
+ * // 取得叢集資訊
+ * long clusterId = result.clusterId();
+ * String template = result.template(); // 例如: "User <*> logged in from <IP>"
+ *
+ * // 檢查是否為新叢集
+ * if (result.isNewCluster()) {
+ *     System.out.println("發現新的日誌模式!");
+ * }
+ *
+ * // 取得萃取的參數
+ * List<ExtractedParameter> params = result.extractedParameters();
+ * }</pre>
+ *
+ * @param clusterId            叢集 ID，用於識別日誌所屬的叢集
+ * @param template             模板字串，包含萬用字元的日誌模式
+ * @param maskedLine           遮罩後的日誌行，敏感資料已被替換
  * @param parameters           萃取的參數值列表（由模板萬用字元位置對應）
- * @param extractedParameters  萃取的參數物件列表（包含完整參數資訊）
- * @param similarity           與模板的相似度（0.0 ~ 1.0）
- * @param maskVersion          使用的 mask 設定版本
- * @param isNewCluster         是否為新建立的叢集
+ * @param extractedParameters  萃取的參數物件列表（包含完整參數資訊，如類型、位置等）
+ * @param similarity           與模板的相似度（0.0 ~ 1.0），新叢集為 1.0
+ * @param maskVersion          使用的 mask 設定版本，用於追蹤遮罩規則版本
+ * @param isNewCluster         是否為新建立的叢集，true 表示首次出現的日誌模式
+ * @see com.cht.drain4j.core.DrainEngine
+ * @see com.cht.drain4j.extract.ExtractedParameter
  */
 public record ParseResult(
         long clusterId,

@@ -6,8 +6,8 @@ package com.cht.drain4j.core;
  * 實作此介面以接收遮罩設定熱更新的成功或失敗通知。
  * 可用於記錄日誌、發送告警、更新監控指標等用途。
  * </p>
- * <p>
- * 使用範例：
+ *
+ * <p><strong>使用範例</strong></p>
  * <pre>{@code
  * HotReloadListener listener = new HotReloadListener() {
  *     @Override
@@ -21,7 +21,6 @@ package com.cht.drain4j.core;
  *     }
  * };
  * }</pre>
- * </p>
  *
  * @see HotReloadableDrainEngine
  */

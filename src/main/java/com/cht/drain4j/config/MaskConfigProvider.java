@@ -11,7 +11,6 @@ package com.cht.drain4j.config;
  *   <li>遠端設定服務 (如 Spring Cloud Config、Consul)</li>
  *   <li>環境變數</li>
  * </ul>
- * </p>
  *
  * <h2>使用範例</h2>
  * <pre>{@code
@@ -51,16 +50,15 @@ public interface MaskConfigProvider {
 
     /**
      * 取得目前設定的版本號
-     * <p>
-     * 版本號用於識別設定的變更狀態。版本號應為單調遞增的數值，
-     * 當設定發生變更時，版本號必須增加。版本號可以是：
+     *
+     * <p>版本號用於識別設定的變更狀態。版本號應為單調遞增的數值，
+     * 當設定發生變更時，版本號必須增加。版本號可以是：</p>
      * <ul>
      *   <li>檔案最後修改時間的時間戳記 (毫秒)</li>
      *   <li>資料庫中的版本欄位</li>
      *   <li>設定服務提供的版本資訊</li>
      *   <li>設定內容的雜湊值</li>
      * </ul>
-     * </p>
      *
      * @return 設定版本號，應為非負數；若無法取得版本資訊，回傳 0
      */
@@ -86,15 +84,14 @@ public interface MaskConfigProvider {
 
     /**
      * 設定載入例外
-     * <p>
-     * 當遮罩設定無法正常載入時拋出此例外。可能的原因包括：
+     *
+     * <p>當遮罩設定無法正常載入時拋出此例外。可能的原因包括：</p>
      * <ul>
      *   <li>設定檔案不存在或無法讀取</li>
      *   <li>設定格式錯誤</li>
      *   <li>網路連線失敗 (遠端設定)</li>
      *   <li>資料庫查詢失敗</li>
      * </ul>
-     * </p>
      */
     class ConfigLoadException extends RuntimeException {
 

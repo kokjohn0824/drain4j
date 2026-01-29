@@ -23,7 +23,7 @@ public record ClusterState(
     /**
      * Compact constructor，負責參數驗證並建立防禦性複製。
      *
-     * @throws IllegalArgumentException 若 templateTokens 為 null 或 size < 1
+     * @throws IllegalArgumentException 若 templateTokens 為 null 或 size &lt; 1
      */
     public ClusterState {
         if (templateTokens == null) {

@@ -42,15 +42,14 @@ public final class Tokenizer {
 
     /**
      * 將輸入字串依空白字元分割為 token 列表。
-     * <p>
-     * 處理規則：
+     *
+     * <p>處理規則：</p>
      * <ul>
      *   <li>若輸入為 {@code null}，回傳空列表</li>
      *   <li>若輸入為空白字串或僅含空白字元，回傳空列表</li>
      *   <li>連續的空白字元會被視為單一分隔符</li>
      *   <li>前導和尾隨的空白字元會被忽略</li>
      * </ul>
-     * </p>
      *
      * @param logMessage 要分詞的日誌訊息
      * @return 不可變的 token 列表，永不為 {@code null}

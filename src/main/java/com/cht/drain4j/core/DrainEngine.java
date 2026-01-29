@@ -5,6 +5,7 @@ import com.cht.drain4j.extract.ExtractedParameter;
 import com.cht.drain4j.extract.MaskCapture;
 import com.cht.drain4j.extract.MaskResult;
 import com.cht.drain4j.extract.ParameterExtractor;
+import com.cht.drain4j.internal.InputGuard;
 import com.cht.drain4j.mask.Masker;
 import com.cht.drain4j.model.Cluster;
 import com.cht.drain4j.model.ParseResult;
@@ -20,6 +21,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -29,8 +31,8 @@ import java.util.stream.Collectors;
  * Drain 是一種高效的線上日誌解析演算法，使用固定深度的前綴樹結構
  * 來組織和匹配日誌模板。
  * </p>
- * <p>
- * 解析流程：
+ *
+ * <h2>解析流程</h2>
  * <ol>
  *   <li>遮罩處理 (Masking)：將 IP、數字等敏感/可變資料替換為萬用字元</li>
  *   <li>分詞 (Tokenization)：將日誌依空白分割為 token 列表</li>
@@ -38,7 +40,7 @@ import java.util.stream.Collectors;
  *   <li>叢集匹配 (Cluster Matching)：在葉節點的叢集列表中找出最佳匹配</li>
  *   <li>更新/建立叢集：更新現有叢集模板或建立新叢集</li>
  * </ol>
- * </p>
+ *
  * <p>
  * 此類別是執行緒安全的，所有公開方法都使用同步機制保護共享狀態。
  * </p>
@@ -50,6 +52,12 @@ import java.util.stream.Collectors;
  * @see ClusterManager
  */
 public class DrainEngine implements DrainParser {
+
+    /**
+     * 預編譯的版本分隔符號 Pattern，用於解析版本字串。
+     * 避免在 parseMaskVersion 方法中重複編譯。
+     */
+    private static final Pattern VERSION_SEPARATOR_PATTERN = Pattern.compile("\\.");
 
     /**
      * Drain 演算法設定。
@@ -86,6 +94,11 @@ public class DrainEngine implements DrainParser {
      * 參數萃取器，用於從模板和日誌中萃取參數。
      */
     private final ParameterExtractor parameterExtractor;
+
+    /**
+     * 輸入防護器，用於驗證和清理輸入。
+     */
+    private final InputGuard inputGuard;
 
     /**
      * 用於同步的鎖物件。
@@ -128,12 +141,13 @@ public class DrainEngine implements DrainParser {
         this.rootNodes = new HashMap<>();
         this.clusterManager = new ClusterManager(config.maxClusters(), metrics);
         this.parameterExtractor = new ParameterExtractor();
+        this.inputGuard = new InputGuard();
     }
 
     /**
      * {@inheritDoc}
-     * <p>
-     * 解析流程：
+     *
+     * <p>解析流程：</p>
      * <ol>
      *   <li>對原始日誌進行遮罩處理</li>
      *   <li>將遮罩後的日誌分詞</li>
@@ -142,7 +156,6 @@ public class DrainEngine implements DrainParser {
      *   <li>若找到匹配叢集，更新模板並返回結果</li>
      *   <li>若無匹配，建立新叢集並返回結果</li>
      * </ol>
-     * </p>
      */
     @Override
     public ParseResult parse(String rawLine) {
@@ -154,9 +167,12 @@ public class DrainEngine implements DrainParser {
         boolean isNewCluster = false;
 
         try {
+            // 步驟 0：輸入驗證與清理（截斷過長的行、移除 null bytes）
+            String sanitizedLine = inputGuard.sanitize(rawLine);
+
             // 步驟 1：遮罩處理並捕獲原始值（記錄遮罩指標）
             long maskStartTime = System.nanoTime();
-            MaskResult maskResult = masker.maskWithCapture(rawLine);
+            MaskResult maskResult = masker.maskWithCapture(sanitizedLine);
             String maskedLine = maskResult.maskedLine();
             List<MaskCapture> captures = maskResult.captures();
             String maskVersion = masker.getVersion();
@@ -505,13 +521,12 @@ public class DrainEngine implements DrainParser {
 
     /**
      * {@inheritDoc}
-     * <p>
-     * 重置操作包括：
+     *
+     * <p>重置操作包括：</p>
      * <ul>
      *   <li>清空所有根節點</li>
      *   <li>重新建立 ClusterManager（ID 計數器歸零）</li>
      * </ul>
-     * </p>
      */
     @Override
     public void reset() {
@@ -550,16 +565,15 @@ public class DrainEngine implements DrainParser {
 
     /**
      * 建立當前引擎狀態的快照。
-     * <p>
-     * 此方法會捕捉引擎的完整狀態，包含：
+     *
+     * <p>此方法會捕捉引擎的完整狀態，包含：</p>
      * <ul>
      *   <li>版本資訊和設定雜湊</li>
      *   <li>所有叢集的狀態</li>
      *   <li>前綴樹結構</li>
      *   <li>叢集 ID 計數器</li>
      * </ul>
-     * 快照可用於持久化儲存或狀態還原。
-     * </p>
+     * <p>快照可用於持久化儲存或狀態還原。</p>
      *
      * @return 包含完整引擎狀態的 DrainState 物件
      */
@@ -601,15 +615,14 @@ public class DrainEngine implements DrainParser {
 
     /**
      * 從 DrainState 還原引擎狀態。
-     * <p>
-     * 此方法會驗證狀態的相容性（版本和設定雜湊），並完整還原：
+     *
+     * <p>此方法會驗證狀態的相容性（版本和設定雜湊），並完整還原：</p>
      * <ul>
      *   <li>所有叢集</li>
      *   <li>前綴樹結構</li>
      *   <li>叢集 ID 計數器</li>
      * </ul>
-     * 還原後的引擎行為應與原引擎一致。
-     * </p>
+     * <p>還原後的引擎行為應與原引擎一致。</p>
      *
      * @param state 要還原的狀態快照
      * @throws IllegalArgumentException 若 state 為 null
@@ -805,6 +818,8 @@ public class DrainEngine implements DrainParser {
      * 解析 mask 版本字串為整數。
      * <p>
      * 嘗試從版本字串中萃取主版本號。若無法解析，則回傳 0。
+     * 使用預編譯的 {@link #VERSION_SEPARATOR_PATTERN} 來分割字串，
+     * 避免每次呼叫都重新編譯正規表達式。
      * </p>
      *
      * @param versionString 版本字串
@@ -815,8 +830,8 @@ public class DrainEngine implements DrainParser {
             return 0;
         }
         try {
-            // 嘗試解析第一個數字部分
-            String[] parts = versionString.split("\\.");
+            // 嘗試解析第一個數字部分，使用預編譯的 Pattern
+            String[] parts = VERSION_SEPARATOR_PATTERN.split(versionString);
             return Integer.parseInt(parts[0]);
         } catch (NumberFormatException e) {
             return 0;

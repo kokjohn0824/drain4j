@@ -43,16 +43,15 @@ public interface Masker {
      * 此方法會回傳 {@link MaskResult}，其中包含遮罩後的字串以及所有被遮罩部分的
      * 原始值（透過 {@link com.cht.drain4j.extract.MaskCapture} 列表）。
      * </p>
-     * <p>
-     * 此方法適用於需要同時進行遮罩處理並提取原始值的場景，例如：
+     *
+     * <p>此方法適用於需要同時進行遮罩處理並提取原始值的場景，例如：</p>
      * <ul>
      *   <li>需要記錄哪些敏感資料被遮罩</li>
      *   <li>需要在後續處理中使用原始值</li>
      *   <li>需要進行遮罩結果的驗證或稽核</li>
      * </ul>
-     * </p>
      *
-     * <h2>使用範例</h2>
+     * <p><strong>使用範例</strong></p>
      * <pre>{@code
      * Masker masker = new DefaultMasker();
      * MaskResult result = masker.maskWithCapture("User login from 192.168.1.100");

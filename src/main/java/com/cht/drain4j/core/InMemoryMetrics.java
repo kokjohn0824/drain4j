@@ -10,8 +10,8 @@ import java.util.concurrent.atomic.LongAdder;
  * 適合高併發環境下的效能監控。{@code LongAdder} 在多執行緒競爭時比 {@code AtomicLong}
  * 有更好的效能，因為它將值分散到多個 cell 中以減少競爭。
  * </p>
- * <p>
- * 此實作追蹤以下指標：
+ *
+ * <p>此實作追蹤以下指標：</p>
  * <ul>
  *   <li>總解析次數</li>
  *   <li>新叢集建立次數</li>
@@ -21,7 +21,6 @@ import java.util.concurrent.atomic.LongAdder;
  *   <li>總遮罩時間（奈秒）</li>
  *   <li>目前叢集數量</li>
  * </ul>
- * </p>
  *
  * <h2>使用範例</h2>
  * <pre>{@code

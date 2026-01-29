@@ -1,432 +1,578 @@
 {
   "tickets": [
     {
-      "id": "TICKET-M4-001-mask-config-provider-interface",
-      "title": "建立 MaskConfigProvider 介面",
-      "description": "定義遮罩設定提供者介面，支援不同的設定來源（檔案、資料庫、遠端服務等）。介面包含 load()、version() 和 checkForUpdate() 方法。",
-      "type": "feature",
-      "priority": 1,
-      "estimated_complexity": "low",
-      "dependencies": [],
-      "acceptance_criteria": [
-        "MaskConfigProvider 介面包含 load() 方法回傳 MaskConfig",
-        "MaskConfigProvider 介面包含 version() 方法回傳 long 版本號",
-        "MaskConfigProvider 介面包含 default checkForUpdate() 方法",
-        "介面有完整的 JavaDoc 說明"
-      ],
-      "files_to_create": [
-        "src/main/java/com/cht/drain4j/config/MaskConfigProvider.java"
-      ],
-      "files_to_modify": []
-    },
-    {
-      "id": "TICKET-M4-002-static-mask-config-provider",
-      "title": "實作 StaticMaskConfigProvider",
-      "description": "實作靜態設定提供者，不支援熱更新，用於固定設定場景。",
-      "type": "feature",
-      "priority": 1,
-      "estimated_complexity": "low",
-      "dependencies": [
-        "TICKET-M4-001-mask-config-provider-interface"
-      ],
-      "acceptance_criteria": [
-        "StaticMaskConfigProvider 實作 MaskConfigProvider 介面",
-        "建構子接受 MaskConfig 參數",
-        "version() 回傳建構時的時間戳",
-        "load() 回傳傳入的 MaskConfig"
-      ],
-      "files_to_create": [
-        "src/main/java/com/cht/drain4j/config/StaticMaskConfigProvider.java"
-      ],
-      "files_to_modify": []
-    },
-    {
-      "id": "TICKET-M4-003-file-mask-config-provider",
-      "title": "實作 FileMaskConfigProvider",
-      "description": "實作從 JSON 檔案載入設定的提供者，支援檔案變更偵測。",
-      "type": "feature",
-      "priority": 1,
-      "estimated_complexity": "medium",
-      "dependencies": [
-        "TICKET-M4-001-mask-config-provider-interface"
-      ],
-      "acceptance_criteria": [
-        "FileMaskConfigProvider 實作 MaskConfigProvider 介面",
-        "支援 File 和 String path 兩種建構方式",
-        "使用 Jackson ObjectMapper 解析 JSON",
-        "version() 回傳檔案的 lastModified 時間戳",
-        "load() 失敗時拋出適當的 RuntimeException"
-      ],
-      "files_to_create": [
-        "src/main/java/com/cht/drain4j/config/FileMaskConfigProvider.java"
-      ],
-      "files_to_modify": []
-    },
-    {
-      "id": "TICKET-M4-004-config-provider-test",
-      "title": "設定提供者單元測試",
-      "description": "為 StaticMaskConfigProvider 和 FileMaskConfigProvider 撰寫單元測試。",
+      "id": "TICKET-M5-001-fuzz-test-framework",
+      "title": "建立模糊測試框架",
+      "description": "建立 FuzzTest.java 測試類別，包含模糊測試的基礎架構，用於測試 DrainEngine 對各種異常輸入的處理能力。包含隨機字串生成、重複測試支援等基礎功能。",
       "type": "test",
-      "priority": 2,
-      "estimated_complexity": "medium",
-      "dependencies": [
-        "TICKET-M4-002-static-mask-config-provider",
-        "TICKET-M4-003-file-mask-config-provider"
-      ],
-      "acceptance_criteria": [
-        "測試 StaticMaskConfigProvider 的 load() 和 version()",
-        "測試 FileMaskConfigProvider 從檔案載入設定",
-        "測試 FileMaskConfigProvider 的版本偵測功能",
-        "測試 checkForUpdate() 的行為",
-        "測試檔案不存在時的錯誤處理"
-      ],
-      "files_to_create": [
-        "src/test/java/com/cht/drain4j/config/MaskConfigProviderTest.java"
-      ],
-      "files_to_modify": []
-    },
-    {
-      "id": "TICKET-M4-005-masker-holder-record",
-      "title": "建立 MaskerHolder 不可變容器",
-      "description": "建立 MaskerHolder record 作為不可變的 Masker 容器，用於原子性交換。包含 masker、version、versionNumber 和 loadedAtEpochMillis 欄位。",
-      "type": "feature",
       "priority": 1,
-      "estimated_complexity": "low",
+      "estimated_complexity": "medium",
       "dependencies": [],
       "acceptance_criteria": [
-        "MaskerHolder 是 Java record 類型",
-        "包含 masker、version、versionNumber、loadedAtEpochMillis 四個欄位",
-        "提供便捷建構子接受 Masker 和 versionNumber",
-        "便捷建構子自動設定 loadedAtEpochMillis 為當前時間"
+        "FuzzTest 類別建立完成",
+        "包含 createEngine() 輔助方法",
+        "包含 generateRandomString() 輔助方法",
+        "可以成功編譯和執行"
       ],
       "files_to_create": [
-        "src/main/java/com/cht/drain4j/mask/MaskerHolder.java"
+        "src/test/java/com/cht/drain4j/fuzz/FuzzTest.java"
       ],
       "files_to_modify": []
     },
     {
-      "id": "TICKET-M4-006-hot-reload-listener-interface",
-      "title": "建立 HotReloadListener 介面",
-      "description": "定義熱更新事件監聽器介面，包含 onReloadSuccess 和 onReloadFailure 回呼方法。",
-      "type": "feature",
-      "priority": 2,
-      "estimated_complexity": "low",
-      "dependencies": [],
-      "acceptance_criteria": [
-        "HotReloadListener 介面定義 onReloadSuccess(oldVersion, newVersion) 方法",
-        "HotReloadListener 介面定義 onReloadFailure(Exception) 方法",
-        "可作為 HotReloadableDrainEngine 的內部介面或獨立介面"
-      ],
-      "files_to_create": [],
-      "files_to_modify": []
-    },
-    {
-      "id": "TICKET-M4-007-hot-reloadable-drain-engine",
-      "title": "實作 HotReloadableDrainEngine 核心",
-      "description": "實作支援熱更新的 Drain 引擎，使用 AtomicReference 進行原子性交換，支援手動和自動重載。",
-      "type": "feature",
+      "id": "TICKET-M5-002-fuzz-random-strings",
+      "title": "實作隨機字串模糊測試",
+      "description": "在 FuzzTest 中實作 testRandomStrings() 測試方法，使用 @RepeatedTest 重複執行 100 次，每次生成 1-1000 字元的隨機字串進行測試。",
+      "type": "test",
       "priority": 1,
-      "estimated_complexity": "high",
+      "estimated_complexity": "low",
       "dependencies": [
-        "TICKET-M4-001-mask-config-provider-interface",
-        "TICKET-M4-005-masker-holder-record",
-        "TICKET-M4-006-hot-reload-listener-interface"
+        "TICKET-M5-001-fuzz-test-framework"
       ],
       "acceptance_criteria": [
-        "實作 DrainParser 和 AutoCloseable 介面",
-        "使用 AtomicReference<MaskerHolder> 進行原子性交換",
-        "支援 MaskConfigProvider 依賴注入",
-        "實作 reload() 手動觸發重載方法",
-        "實作 checkAndReload() 私有方法進行版本檢查和重載",
-        "實作 getCurrentMaskVersion() 取得目前版本",
-        "實作 close() 正確關閉 ScheduledExecutorService"
-      ],
-      "files_to_create": [
-        "src/main/java/com/cht/drain4j/core/HotReloadableDrainEngine.java"
-      ],
-      "files_to_modify": []
-    },
-    {
-      "id": "TICKET-M4-008-hot-reloadable-engine-scheduler",
-      "title": "實作 HotReloadableDrainEngine 定時重載",
-      "description": "為 HotReloadableDrainEngine 加入定時檢查設定更新的功能，使用 ScheduledExecutorService。",
-      "type": "feature",
-      "priority": 2,
-      "estimated_complexity": "medium",
-      "dependencies": [
-        "TICKET-M4-007-hot-reloadable-drain-engine"
-      ],
-      "acceptance_criteria": [
-        "使用 ScheduledExecutorService 進行定時檢查",
-        "執行緒命名為 drain4j-reload 並設為 daemon",
-        "支援設定 reloadIntervalSeconds",
-        "reloadIntervalSeconds 為 0 時停用定時檢查",
-        "close() 時正確 shutdown 並等待最多 5 秒"
+        "testRandomStrings() 方法實作完成",
+        "使用 @RepeatedTest(100) 註解",
+        "測試不會拋出任何異常",
+        "ParseResult 不為 null"
       ],
       "files_to_create": [],
       "files_to_modify": [
-        "src/main/java/com/cht/drain4j/core/HotReloadableDrainEngine.java"
+        "src/test/java/com/cht/drain4j/fuzz/FuzzTest.java"
       ]
     },
     {
-      "id": "TICKET-M4-009-hot-reloadable-engine-builder",
-      "title": "實作 HotReloadableDrainEngine Builder",
-      "description": "為 HotReloadableDrainEngine 實作 Builder pattern，支援 fluent API 設定各項參數。",
-      "type": "feature",
-      "priority": 2,
-      "estimated_complexity": "medium",
+      "id": "TICKET-M5-003-fuzz-empty-null-test",
+      "title": "實作空值與 null 測試",
+      "description": "在 FuzzTest 中實作 testEmptyAndNull() 測試方法，測試空字串、空白字串和 null 值的處理。",
+      "type": "test",
+      "priority": 1,
+      "estimated_complexity": "low",
       "dependencies": [
-        "TICKET-M4-007-hot-reloadable-drain-engine"
+        "TICKET-M5-001-fuzz-test-framework"
       ],
       "acceptance_criteria": [
-        "Builder 支援設定 drainConfig",
-        "Builder 支援設定 maskConfigProvider（必填）",
-        "Builder 支援設定 metrics",
-        "Builder 支援設定 reloadListener",
-        "Builder 支援設定 reloadIntervalSeconds",
-        "build() 時驗證 configProvider 不為 null"
+        "testEmptyAndNull() 方法實作完成",
+        "空字串不拋出異常",
+        "純空白字串不拋出異常",
+        "null 值不拋出異常"
       ],
       "files_to_create": [],
       "files_to_modify": [
-        "src/main/java/com/cht/drain4j/core/HotReloadableDrainEngine.java"
+        "src/test/java/com/cht/drain4j/fuzz/FuzzTest.java"
       ]
     },
     {
-      "id": "TICKET-M4-010-hot-reloadable-engine-test",
-      "title": "HotReloadableDrainEngine 單元測試",
-      "description": "為 HotReloadableDrainEngine 撰寫完整的單元測試，包含手動重載和自動重載測試。",
+      "id": "TICKET-M5-004-fuzz-long-lines-test",
+      "title": "實作超長行測試",
+      "description": "在 FuzzTest 中實作 testVeryLongLines() 測試方法，測試 10KB 和 1MB 長度的輸入行處理。",
       "type": "test",
-      "priority": 2,
-      "estimated_complexity": "medium",
+      "priority": 1,
+      "estimated_complexity": "low",
       "dependencies": [
-        "TICKET-M4-007-hot-reloadable-drain-engine",
-        "TICKET-M4-008-hot-reloadable-engine-scheduler",
-        "TICKET-M4-009-hot-reloadable-engine-builder"
+        "TICKET-M5-001-fuzz-test-framework"
       ],
       "acceptance_criteria": [
-        "測試手動 reload() 觸發設定重載",
-        "測試自動定時重載功能",
-        "測試 HotReloadListener 回呼",
-        "測試設定未變更時不重載",
-        "測試 close() 正確關閉資源",
-        "使用 @TempDir 進行檔案測試"
+        "testVeryLongLines() 方法實作完成",
+        "10KB 輸入不拋出異常",
+        "1MB 輸入不拋出異常（有保護機制）"
+      ],
+      "files_to_create": [],
+      "files_to_modify": [
+        "src/test/java/com/cht/drain4j/fuzz/FuzzTest.java"
+      ]
+    },
+    {
+      "id": "TICKET-M5-005-fuzz-special-chars-test",
+      "title": "實作特殊字元測試",
+      "description": "在 FuzzTest 中實作 testSpecialCharacters() 測試方法，測試 null bytes、Unicode、emoji、注入攻擊字串等特殊輸入。",
+      "type": "test",
+      "priority": 1,
+      "estimated_complexity": "medium",
+      "dependencies": [
+        "TICKET-M5-001-fuzz-test-framework"
+      ],
+      "acceptance_criteria": [
+        "testSpecialCharacters() 方法實作完成",
+        "null bytes 處理正確",
+        "Unicode 字元處理正確",
+        "emoji 處理正確",
+        "JNDI injection 不會造成問題",
+        "SQL injection 不會造成問題",
+        "XSS 不會造成問題"
+      ],
+      "files_to_create": [],
+      "files_to_modify": [
+        "src/test/java/com/cht/drain4j/fuzz/FuzzTest.java"
+      ]
+    },
+    {
+      "id": "TICKET-M5-006-fuzz-many-unique-lines",
+      "title": "實作大量唯一行測試",
+      "description": "在 FuzzTest 中實作 testManyUniqueLines() 測試方法，測試 10000 行不同日誌的處理，確保叢集數量合理。",
+      "type": "test",
+      "priority": 2,
+      "estimated_complexity": "low",
+      "dependencies": [
+        "TICKET-M5-001-fuzz-test-framework"
+      ],
+      "acceptance_criteria": [
+        "testManyUniqueLines() 方法實作完成",
+        "10000 行日誌處理完成",
+        "叢集數量小於 1000（輸入的 1/10）"
+      ],
+      "files_to_create": [],
+      "files_to_modify": [
+        "src/test/java/com/cht/drain4j/fuzz/FuzzTest.java"
+      ]
+    },
+    {
+      "id": "TICKET-M5-007-fuzz-repeated-parsing",
+      "title": "實作重複解析測試",
+      "description": "在 FuzzTest 中實作 testRepeatedParsing() 測試方法，測試同一行重複解析 10000 次，確保 cluster ID 穩定。",
+      "type": "test",
+      "priority": 2,
+      "estimated_complexity": "low",
+      "dependencies": [
+        "TICKET-M5-001-fuzz-test-framework"
+      ],
+      "acceptance_criteria": [
+        "testRepeatedParsing() 方法實作完成",
+        "Cluster ID 保持穩定",
+        "只產生一個 cluster"
+      ],
+      "files_to_create": [],
+      "files_to_modify": [
+        "src/test/java/com/cht/drain4j/fuzz/FuzzTest.java"
+      ]
+    },
+    {
+      "id": "TICKET-M5-008-fuzz-concurrent-parsing",
+      "title": "實作併發解析測試",
+      "description": "在 FuzzTest 中實作 testConcurrentParsing() 測試方法，使用 10 個執行緒，每個執行緒解析 1000 行日誌，測試併發安全性。",
+      "type": "test",
+      "priority": 1,
+      "estimated_complexity": "medium",
+      "dependencies": [
+        "TICKET-M5-001-fuzz-test-framework"
+      ],
+      "acceptance_criteria": [
+        "testConcurrentParsing() 方法實作完成",
+        "使用 @RepeatedTest(100) 重複測試",
+        "10 執行緒併發執行無異常",
+        "無死鎖或競爭條件"
+      ],
+      "files_to_create": [],
+      "files_to_modify": [
+        "src/test/java/com/cht/drain4j/fuzz/FuzzTest.java"
+      ]
+    },
+    {
+      "id": "TICKET-M5-009-input-guard-class",
+      "title": "建立 InputGuard 輸入防護類別",
+      "description": "建立 InputGuard 類別，提供輸入驗證與清理功能，包含最大行長度限制（預設 1MB）和最大 token 數量限制（預設 10000）。",
+      "type": "feature",
+      "priority": 1,
+      "estimated_complexity": "medium",
+      "dependencies": [],
+      "acceptance_criteria": [
+        "InputGuard 類別建立完成",
+        "預設最大行長度為 1MB",
+        "預設最大 token 數量為 10000",
+        "sanitize() 方法移除 null bytes",
+        "sanitize() 方法截斷過長的行",
+        "isTokenCountValid() 方法檢查 token 數量"
       ],
       "files_to_create": [
-        "src/test/java/com/cht/drain4j/core/HotReloadableDrainEngineTest.java"
+        "src/main/java/com/cht/drain4j/internal/InputGuard.java"
       ],
       "files_to_modify": []
     },
     {
-      "id": "TICKET-M4-011-regex-validation-result-record",
-      "title": "建立 RegexValidator.ValidationResult record",
-      "description": "建立驗證結果 record，包含 valid、errors 和 warnings 欄位，以及靜態工廠方法。",
+      "id": "TICKET-M5-010-input-guard-test",
+      "title": "建立 InputGuard 單元測試",
+      "description": "為 InputGuard 類別建立完整的單元測試，測試所有邊界條件和功能。",
+      "type": "test",
+      "priority": 1,
+      "estimated_complexity": "low",
+      "dependencies": [
+        "TICKET-M5-009-input-guard-class"
+      ],
+      "acceptance_criteria": [
+        "測試 null 輸入處理",
+        "測試 null bytes 移除",
+        "測試超長行截斷",
+        "測試 token 數量驗證",
+        "測試自訂限制值",
+        "測試覆蓋率 > 90%"
+      ],
+      "files_to_create": [
+        "src/test/java/com/cht/drain4j/internal/InputGuardTest.java"
+      ],
+      "files_to_modify": []
+    },
+    {
+      "id": "TICKET-M5-011-integrate-input-guard",
+      "title": "整合 InputGuard 到 DrainEngine",
+      "description": "將 InputGuard 整合到 DrainEngine 中，在 parse() 方法中加入輸入驗證與清理。",
+      "type": "feature",
+      "priority": 1,
+      "estimated_complexity": "medium",
+      "dependencies": [
+        "TICKET-M5-009-input-guard-class"
+      ],
+      "acceptance_criteria": [
+        "DrainEngine 使用 InputGuard 驗證輸入",
+        "過長的行被正確截斷",
+        "null bytes 被移除",
+        "現有測試仍然通過"
+      ],
+      "files_to_create": [],
+      "files_to_modify": [
+        "src/main/java/com/cht/drain4j/core/DrainEngine.java"
+      ]
+    },
+    {
+      "id": "TICKET-M5-012-jmh-dependency",
+      "title": "新增 JMH 依賴",
+      "description": "在 pom.xml 中新增 JMH (Java Microbenchmark Harness) 依賴，版本 1.37。",
       "type": "feature",
       "priority": 2,
       "estimated_complexity": "low",
       "dependencies": [],
       "acceptance_criteria": [
-        "ValidationResult 是 record 類型",
-        "包含 valid(boolean)、errors(List<String>)、warnings(List<String>) 欄位",
-        "提供 success() 靜態工廠方法",
-        "提供 failure(String) 靜態工廠方法",
-        "提供 withWarnings(List<String>) 靜態工廠方法"
-      ],
-      "files_to_create": [],
-      "files_to_modify": []
-    },
-    {
-      "id": "TICKET-M4-012-regex-validator",
-      "title": "實作 RegexValidator 基本驗證",
-      "description": "實作正規表達式安全驗證器，檢查 pattern 長度、語法正確性、危險構造和過於寬鬆的 pattern。",
-      "type": "feature",
-      "priority": 2,
-      "estimated_complexity": "medium",
-      "dependencies": [
-        "TICKET-M4-011-regex-validation-result-record"
-      ],
-      "acceptance_criteria": [
-        "檢查 pattern 長度不超過 500 字元",
-        "使用 Pattern.compile() 驗證語法",
-        "檢測危險的 pattern 如 (.+)+、(.*)*、(a+)+ 等",
-        "警告過於寬鬆的 pattern 如 .* 和 .+",
-        "建議數字 pattern 加入 word boundaries",
-        "回傳適當的 ValidationResult"
-      ],
-      "files_to_create": [
-        "src/main/java/com/cht/drain4j/mask/RegexValidator.java"
-      ],
-      "files_to_modify": []
-    },
-    {
-      "id": "TICKET-M4-013-regex-validator-performance-test",
-      "title": "實作 RegexValidator 效能測試功能",
-      "description": "為 RegexValidator 加入 validateWithPerformanceTest() 方法，測試 pattern 在實際資料上的執行效能。",
-      "type": "feature",
-      "priority": 3,
-      "estimated_complexity": "medium",
-      "dependencies": [
-        "TICKET-M4-012-regex-validator"
-      ],
-      "acceptance_criteria": [
-        "validateWithPerformanceTest() 接受 pattern 和測試資料",
-        "執行實際的 replaceAll 操作測試效能",
-        "每行超過 1ms 時發出警告",
-        "執行失敗時回傳 failure 結果",
-        "保留基本驗證的所有警告"
+        "jmh-core 依賴新增完成",
+        "jmh-generator-annprocess 依賴新增完成",
+        "版本為 1.37",
+        "scope 為 test",
+        "Maven 編譯成功"
       ],
       "files_to_create": [],
       "files_to_modify": [
-        "src/main/java/com/cht/drain4j/mask/RegexValidator.java"
+        "pom.xml"
       ]
     },
     {
-      "id": "TICKET-M4-014-regex-validator-test",
-      "title": "RegexValidator 單元測試",
-      "description": "為 RegexValidator 撰寫完整的單元測試。",
-      "type": "test",
-      "priority": 3,
-      "estimated_complexity": "medium",
-      "dependencies": [
-        "TICKET-M4-012-regex-validator",
-        "TICKET-M4-013-regex-validator-performance-test"
-      ],
-      "acceptance_criteria": [
-        "測試有效 pattern 驗證通過",
-        "測試無效語法被拒絕",
-        "測試危險 pattern 產生警告",
-        "測試過長 pattern 被拒絕",
-        "測試效能驗證功能",
-        "測試過慢 pattern 產生警告"
-      ],
-      "files_to_create": [
-        "src/test/java/com/cht/drain4j/mask/RegexValidatorTest.java"
-      ],
-      "files_to_modify": []
-    },
-    {
-      "id": "TICKET-M4-015-migration-result-records",
-      "title": "建立遷移工具結果 records",
-      "description": "建立 TemplateMappingResult 和 MigrationReport records，用於描述遷移結果。",
-      "type": "feature",
-      "priority": 3,
-      "estimated_complexity": "low",
-      "dependencies": [],
-      "acceptance_criteria": [
-        "TemplateMappingResult record 包含 templateMapping、clusterIdMapping、report",
-        "MigrationReport record 包含 totalOldTemplates、totalNewTemplates、mergedTemplates、splitTemplates、warnings"
-      ],
-      "files_to_create": [],
-      "files_to_modify": []
-    },
-    {
-      "id": "TICKET-M4-016-mask-migration-tool",
-      "title": "實作 MaskMigrationTool",
-      "description": "實作遮罩設定遷移工具，透過重新解析日誌建立舊設定到新設定的模板映射。",
-      "type": "feature",
-      "priority": 3,
-      "estimated_complexity": "high",
-      "dependencies": [
-        "TICKET-M4-015-migration-result-records"
-      ],
-      "acceptance_criteria": [
-        "buildMapping() 接受舊設定、新設定和日誌樣本",
-        "建立舊模板到新模板的映射",
-        "建立舊叢集 ID 到新叢集 ID 的映射",
-        "偵測並報告模板合併情況",
-        "偵測並報告模板分裂情況",
-        "回傳完整的 TemplateMappingResult"
-      ],
-      "files_to_create": [
-        "src/main/java/com/cht/drain4j/migrate/MaskMigrationTool.java"
-      ],
-      "files_to_modify": []
-    },
-    {
-      "id": "TICKET-M4-017-mask-migration-tool-test",
-      "title": "MaskMigrationTool 單元測試",
-      "description": "為 MaskMigrationTool 撰寫單元測試。",
-      "type": "test",
-      "priority": 3,
-      "estimated_complexity": "medium",
-      "dependencies": [
-        "TICKET-M4-016-mask-migration-tool"
-      ],
-      "acceptance_criteria": [
-        "測試正常的模板映射建立",
-        "測試模板合併情況的偵測",
-        "測試模板分裂情況的偵測",
-        "測試空日誌樣本的處理",
-        "測試 MigrationReport 的正確性"
-      ],
-      "files_to_create": [
-        "src/test/java/com/cht/drain4j/migrate/MaskMigrationToolTest.java"
-      ],
-      "files_to_modify": []
-    },
-    {
-      "id": "TICKET-M4-018-hot-reload-integration-test",
-      "title": "熱更新整合測試",
-      "description": "撰寫熱更新功能的整合測試，驗證完整的熱更新流程。",
+      "id": "TICKET-M5-013-drain-benchmark",
+      "title": "建立 DrainBenchmark 效能測試",
+      "description": "建立 DrainBenchmark 類別，使用 JMH 測試 DrainEngine 的效能，包含單行解析和批次解析測試。",
       "type": "test",
       "priority": 2,
       "estimated_complexity": "medium",
       "dependencies": [
-        "TICKET-M4-010-hot-reloadable-engine-test",
-        "TICKET-M4-004-config-provider-test"
+        "TICKET-M5-012-jmh-dependency"
       ],
       "acceptance_criteria": [
-        "測試完整的熱更新流程",
-        "測試設定變更後解析結果的變化",
-        "測試原子性切換不影響進行中的解析",
-        "測試多執行緒環境下的熱更新安全性"
+        "DrainBenchmark 類別建立完成",
+        "使用 @BenchmarkMode(Mode.Throughput)",
+        "parseSingleLog() 測試方法實作",
+        "parseBatch100() 測試方法實作",
+        "支援不同的 maskRuleCount 參數 (10, 50, 100)",
+        "可以透過 main() 方法執行"
       ],
       "files_to_create": [
-        "src/test/java/com/cht/drain4j/core/HotReloadIntegrationTest.java"
+        "src/test/java/com/cht/drain4j/bench/DrainBenchmark.java"
       ],
       "files_to_modify": []
     },
     {
-      "id": "TICKET-M4-019-thread-safety-test",
-      "title": "執行緒安全測試",
-      "description": "撰寫多執行緒環境下的壓力測試，驗證熱更新的執行緒安全性。",
+      "id": "TICKET-M5-014-mask-benchmark",
+      "title": "建立 MaskBenchmark 效能測試",
+      "description": "建立 MaskBenchmark 類別，使用 JMH 測試 LogMasker 和 CapturingLogMasker 的效能。",
+      "type": "test",
+      "priority": 2,
+      "estimated_complexity": "medium",
+      "dependencies": [
+        "TICKET-M5-012-jmh-dependency"
+      ],
+      "acceptance_criteria": [
+        "MaskBenchmark 類別建立完成",
+        "maskSimple() 測試方法實作",
+        "maskWithCapture() 測試方法實作",
+        "包含多種測試輸入（IP、UUID、HEX、EMAIL 等）"
+      ],
+      "files_to_create": [
+        "src/test/java/com/cht/drain4j/bench/MaskBenchmark.java"
+      ],
+      "files_to_modify": []
+    },
+    {
+      "id": "TICKET-M5-015-benchmark-maven-profile",
+      "title": "新增 Maven benchmark profile",
+      "description": "在 pom.xml 中新增 benchmark profile，方便執行 JMH 效能測試。",
+      "type": "feature",
+      "priority": 3,
+      "estimated_complexity": "low",
+      "dependencies": [
+        "TICKET-M5-013-drain-benchmark",
+        "TICKET-M5-014-mask-benchmark"
+      ],
+      "acceptance_criteria": [
+        "benchmark profile 建立完成",
+        "可以透過 mvn exec:exec -Pbenchmark 執行",
+        "輸出 JMH 結果 JSON 檔案"
+      ],
+      "files_to_create": [],
+      "files_to_modify": [
+        "pom.xml"
+      ]
+    },
+    {
+      "id": "TICKET-M5-016-memory-optimization-pattern",
+      "title": "優化 Pattern 預編譯",
+      "description": "檢查並優化程式碼中的正規表達式使用，確保 Pattern 都是預編譯的靜態常量，避免重複編譯。",
+      "type": "refactor",
+      "priority": 2,
+      "estimated_complexity": "medium",
+      "dependencies": [],
+      "acceptance_criteria": [
+        "所有正規表達式都使用預編譯的 Pattern",
+        "Pattern 是 private static final",
+        "沒有在方法內部使用 String.split() 搭配 regex",
+        "效能測試驗證改善"
+      ],
+      "files_to_create": [],
+      "files_to_modify": [
+        "src/main/java/com/cht/drain4j/core/DrainEngine.java",
+        "src/main/java/com/cht/drain4j/mask/LogMasker.java",
+        "src/main/java/com/cht/drain4j/mask/CapturingLogMasker.java"
+      ]
+    },
+    {
+      "id": "TICKET-M5-017-memory-optimization-stringbuilder",
+      "title": "優化 StringBuilder 重用",
+      "description": "使用 ThreadLocal StringBuilder 來重用字串建構器，減少記憶體分配。",
+      "type": "refactor",
+      "priority": 3,
+      "estimated_complexity": "medium",
+      "dependencies": [],
+      "acceptance_criteria": [
+        "使用 ThreadLocal<StringBuilder> 重用",
+        "StringBuilder 初始容量設定合理 (256)",
+        "每次使用前正確 reset",
+        "效能測試驗證改善"
+      ],
+      "files_to_create": [],
+      "files_to_modify": [
+        "src/main/java/com/cht/drain4j/mask/CapturingLogMasker.java"
+      ]
+    },
+    {
+      "id": "TICKET-M5-018-token-pool",
+      "title": "實作 TokenPool 字串池",
+      "description": "建立 TokenPool 類別，用於 intern 常見的 token，減少重複字串的記憶體使用。",
+      "type": "feature",
+      "priority": 3,
+      "estimated_complexity": "medium",
+      "dependencies": [],
+      "acceptance_criteria": [
+        "TokenPool 類別建立完成",
+        "使用 ConcurrentHashMap 確保執行緒安全",
+        "intern() 方法正確運作",
+        "可選擇性整合到 DrainEngine"
+      ],
+      "files_to_create": [
+        "src/main/java/com/cht/drain4j/internal/TokenPool.java"
+      ],
+      "files_to_modify": []
+    },
+    {
+      "id": "TICKET-M5-019-token-pool-test",
+      "title": "建立 TokenPool 單元測試",
+      "description": "為 TokenPool 類別建立單元測試。",
       "type": "test",
       "priority": 3,
-      "estimated_complexity": "high",
+      "estimated_complexity": "low",
       "dependencies": [
-        "TICKET-M4-018-hot-reload-integration-test"
+        "TICKET-M5-018-token-pool"
       ],
       "acceptance_criteria": [
-        "多執行緒同時解析時不會發生 race condition",
-        "熱更新過程中解析操作不會失敗",
-        "熱更新過程中不會產生不一致的結果",
-        "使用 CountDownLatch 或 CyclicBarrier 進行同步測試"
+        "測試 intern 功能",
+        "測試重複字串只保留一份",
+        "測試併發安全性"
       ],
       "files_to_create": [
-        "src/test/java/com/cht/drain4j/core/ThreadSafetyTest.java"
+        "src/test/java/com/cht/drain4j/internal/TokenPoolTest.java"
       ],
       "files_to_modify": []
     },
     {
-      "id": "TICKET-M4-020-documentation-update",
-      "title": "更新 Hot Reload 功能文件",
-      "description": "更新專案文件，說明熱更新功能的使用方式和最佳實踐。",
+      "id": "TICKET-M5-020-basic-usage-example",
+      "title": "建立 BasicUsage 範例程式",
+      "description": "建立 BasicUsage.java 範例程式，展示 Drain4J 的基本使用方式。",
       "type": "docs",
-      "priority": 4,
+      "priority": 2,
       "estimated_complexity": "low",
+      "dependencies": [],
+      "acceptance_criteria": [
+        "BasicUsage.java 範例程式建立完成",
+        "包含完整的設定和使用流程",
+        "包含適當的註解說明",
+        "可以成功編譯和執行"
+      ],
+      "files_to_create": [
+        "examples/BasicUsage.java"
+      ],
+      "files_to_modify": []
+    },
+    {
+      "id": "TICKET-M5-021-javadoc",
+      "title": "撰寫 JavaDoc 文件",
+      "description": "為所有公開 API 撰寫完整的 JavaDoc 文件。",
+      "type": "docs",
+      "priority": 2,
+      "estimated_complexity": "high",
+      "dependencies": [],
+      "acceptance_criteria": [
+        "所有 public class 有 JavaDoc",
+        "所有 public method 有 JavaDoc",
+        "所有 public field 有 JavaDoc",
+        "JavaDoc 包含 @param、@return、@throws 等標籤",
+        "mvn javadoc:javadoc 執行成功"
+      ],
+      "files_to_create": [],
+      "files_to_modify": [
+        "src/main/java/com/cht/drain4j/core/DrainEngine.java",
+        "src/main/java/com/cht/drain4j/config/DrainConfig.java",
+        "src/main/java/com/cht/drain4j/config/MaskConfig.java",
+        "src/main/java/com/cht/drain4j/model/ParseResult.java",
+        "src/main/java/com/cht/drain4j/mask/LogMasker.java",
+        "src/main/java/com/cht/drain4j/mask/CapturingLogMasker.java"
+      ]
+    },
+    {
+      "id": "TICKET-M5-022-readme",
+      "title": "撰寫 README 文件",
+      "description": "撰寫完整的 README.md 文件，包含專案介紹、安裝方式、快速開始、API 說明等。",
+      "type": "docs",
+      "priority": 2,
+      "estimated_complexity": "medium",
       "dependencies": [
-        "TICKET-M4-018-hot-reload-integration-test"
+        "TICKET-M5-020-basic-usage-example"
       ],
       "acceptance_criteria": [
-        "說明 MaskConfigProvider 的實作方式",
-        "說明 HotReloadableDrainEngine 的使用方式",
-        "說明 RegexValidator 的使用方式",
-        "說明 MaskMigrationTool 的使用方式",
-        "提供完整的使用範例"
+        "README.md 內容完整",
+        "包含專案介紹",
+        "包含 Maven 安裝方式",
+        "包含快速開始範例",
+        "包含設定說明",
+        "包含 API 參考連結"
       ],
       "files_to_create": [],
       "files_to_modify": [
         "README.md"
       ]
+    },
+    {
+      "id": "TICKET-M5-023-github-actions-ci",
+      "title": "建立 GitHub Actions CI 設定",
+      "description": "建立 .github/workflows/ci.yml 設定檔，設定自動化建置、測試和覆蓋率報告。",
+      "type": "feature",
+      "priority": 2,
+      "estimated_complexity": "medium",
+      "dependencies": [],
+      "acceptance_criteria": [
+        "ci.yml 設定檔建立完成",
+        "push 和 pull_request 觸發 CI",
+        "使用 JDK 17 (temurin)",
+        "執行 Maven build",
+        "執行單元測試",
+        "執行整合測試",
+        "上傳覆蓋率到 Codecov"
+      ],
+      "files_to_create": [
+        ".github/workflows/ci.yml"
+      ],
+      "files_to_modify": []
+    },
+    {
+      "id": "TICKET-M5-024-github-actions-benchmark",
+      "title": "建立 GitHub Actions Benchmark 設定",
+      "description": "在 ci.yml 中新增 benchmark job，在 main 分支 push 時執行效能測試並儲存結果。",
+      "type": "feature",
+      "priority": 3,
+      "estimated_complexity": "medium",
+      "dependencies": [
+        "TICKET-M5-023-github-actions-ci",
+        "TICKET-M5-015-benchmark-maven-profile"
+      ],
+      "acceptance_criteria": [
+        "benchmark job 設定完成",
+        "只在 main 分支 push 時執行",
+        "依賴 build job 成功",
+        "執行 JMH benchmark",
+        "使用 benchmark-action 儲存結果"
+      ],
+      "files_to_create": [],
+      "files_to_modify": [
+        ".github/workflows/ci.yml"
+      ]
+    },
+    {
+      "id": "TICKET-M5-025-integration-test-profile",
+      "title": "建立整合測試 Maven profile",
+      "description": "在 pom.xml 中建立 integration-tests profile，用於執行整合測試。",
+      "type": "feature",
+      "priority": 2,
+      "estimated_complexity": "low",
+      "dependencies": [],
+      "acceptance_criteria": [
+        "integration-tests profile 建立完成",
+        "可以透過 mvn verify -Pintegration-tests 執行",
+        "只執行 *IT.java 或 *IntegrationTest.java 測試"
+      ],
+      "files_to_create": [],
+      "files_to_modify": [
+        "pom.xml"
+      ]
+    },
+    {
+      "id": "TICKET-M5-026-codecov-integration",
+      "title": "整合 Codecov 覆蓋率報告",
+      "description": "設定 JaCoCo 產生覆蓋率報告，並整合 Codecov。",
+      "type": "feature",
+      "priority": 3,
+      "estimated_complexity": "medium",
+      "dependencies": [
+        "TICKET-M5-023-github-actions-ci"
+      ],
+      "acceptance_criteria": [
+        "JaCoCo 設定完成",
+        "mvn test 產生覆蓋率報告",
+        "Codecov 可以讀取報告",
+        "覆蓋率徽章可顯示在 README"
+      ],
+      "files_to_create": [],
+      "files_to_modify": [
+        "pom.xml",
+        "README.md"
+      ]
+    },
+    {
+      "id": "TICKET-M5-027-final-validation",
+      "title": "最終驗收測試",
+      "description": "執行所有測試，確保 Milestone 5 的所有驗收標準都已達成。",
+      "type": "test",
+      "priority": 1,
+      "estimated_complexity": "medium",
+      "dependencies": [
+        "TICKET-M5-008-fuzz-concurrent-parsing",
+        "TICKET-M5-011-integrate-input-guard",
+        "TICKET-M5-015-benchmark-maven-profile",
+        "TICKET-M5-021-javadoc",
+        "TICKET-M5-022-readme",
+        "TICKET-M5-024-github-actions-benchmark"
+      ],
+      "acceptance_criteria": [
+        "Fuzz 測試通過，無崩潰或異常",
+        "輸入驗證正確處理邊界情況",
+        "JMH 效能測試建立基準線",
+        "記憶體使用在合理範圍內",
+        "文件完整且範例可運行",
+        "CI/CD 管道正常運作",
+        "所有測試覆蓋率 > 80%"
+      ],
+      "files_to_create": [],
+      "files_to_modify": []
     }
   ]
 }

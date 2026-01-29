@@ -122,20 +122,19 @@ public final class TreeNode {
 
     /**
      * 取得或建立子節點，支援最大子節點數限制。
-     * <p>
-     * 此方法的行為如下：
+     *
+     * <p>此方法的行為如下：</p>
      * <ul>
      *   <li>若指定 key 的子節點已存在，直接回傳該子節點</li>
      *   <li>若子節點數量未達到 maxChildren，建立新子節點並回傳</li>
      *   <li>若子節點數量已達到 maxChildren，回傳萬用字元節點
      *       （若不存在則先建立）</li>
      * </ul>
-     * </p>
      *
      * @param key         子節點的 key（token 字串）
      * @param maxChildren 最大子節點數限制
      * @return 對應的子節點（可能是新建立的、已存在的、或萬用字元節點）
-     * @throws IllegalArgumentException 若 key 為 null 或 maxChildren < 1
+     * @throws IllegalArgumentException 若 key 為 null 或 maxChildren &lt; 1
      */
     public TreeNode getOrCreateChild(String key, int maxChildren) {
         if (key == null) {

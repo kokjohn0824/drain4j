@@ -19,8 +19,8 @@ import java.nio.file.Path;
  * 此類別使用 Jackson 實作 {@link DrainState} 的 JSON 序列化和反序列化，
  * 支援字串、檔案和串流操作。
  * </p>
- * <p>
- * 使用範例：
+ *
+ * <p><strong>使用範例</strong></p>
  * <pre>{@code
  * DrainStateSerializer serializer = new DrainStateSerializer();
  * 
@@ -36,7 +36,6 @@ import java.nio.file.Path;
  * // 從檔案載入
  * DrainState state = serializer.loadFromFile(Path.of("drain-state.json"));
  * }</pre>
- * </p>
  */
 public class DrainStateSerializer {
 

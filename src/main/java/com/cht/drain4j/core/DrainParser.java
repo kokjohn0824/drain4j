@@ -44,10 +44,8 @@ public interface DrainParser {
      *   <li>若找到匹配叢集，更新模板並返回匹配結果</li>
      *   <li>若無匹配，建立新叢集並返回新叢集結果</li>
      * </ul>
-     * </p>
-     * <p>
-     * 此方法應為執行緒安全，可同時被多個執行緒呼叫。
-     * </p>
+     *
+     * <p>此方法應為執行緒安全，可同時被多個執行緒呼叫。</p>
      *
      * @param rawLine 原始日誌行，不得為 {@code null}
      * @return 解析結果，包含叢集 ID、模板、參數等資訊，永不為 {@code null}
@@ -73,15 +71,14 @@ public interface DrainParser {
      * 使解析器恢復到初始狀態。重置後，{@link #getClusterCount()}
      * 將返回 0。
      * </p>
-     * <p>
-     * 此操作在以下情況下可能有用：
+     *
+     * <p>此操作在以下情況下可能有用：</p>
      * <ul>
      *   <li>需要重新開始日誌分析</li>
      *   <li>日誌格式發生重大變化</li>
      *   <li>記憶體清理</li>
      *   <li>測試目的</li>
      * </ul>
-     * </p>
      */
     void reset();
 }

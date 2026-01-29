@@ -184,11 +184,15 @@ public class LogMasker implements Masker {
     }
 
     /**
-     * 已編譯的遮罩規則，包含預編譯的 Pattern 和替換字串。
+     * 已編譯的遮罩規則。
+     * <p>
+     * 此內部 record 包含預編譯的正規表達式 Pattern 和替換字串，
+     * 以提升遮罩處理的執行效能。
+     * </p>
      *
-     * @param pattern     預編譯的正規表達式
-     * @param replacement 替換字串（包含前後綴）
-     * @param maskType    遮罩類型標記
+     * @param pattern     預編譯的正規表達式，用於匹配需要遮罩的內容
+     * @param replacement 替換字串（包含前後綴），例如 "&lt;IP&gt;"
+     * @param maskType    遮罩類型標記，與 replacement 相同
      */
     private record CompiledRule(Pattern pattern, String replacement, String maskType) {
     }

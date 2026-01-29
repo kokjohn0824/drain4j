@@ -395,14 +395,13 @@ public class HotReloadableDrainEngine implements DrainParser, AutoCloseable {
 
     /**
      * 關閉引擎並釋放資源。
-     * <p>
-     * 此方法會：
+     *
+     * <p>此方法會：</p>
      * <ul>
      *   <li>停止自動重載排程器（若有啟用）</li>
      *   <li>等待排程器中的任務完成</li>
      * </ul>
-     * 呼叫此方法後，引擎仍可繼續使用（進行解析），但自動重載將停止。
-     * </p>
+     * <p>呼叫此方法後，引擎仍可繼續使用（進行解析），但自動重載將停止。</p>
      */
     @Override
     public void close() {
@@ -543,13 +542,12 @@ public class HotReloadableDrainEngine implements DrainParser, AutoCloseable {
 
         /**
          * 建立 HotReloadableDrainEngine 實例。
-         * <p>
-         * 在建立之前會驗證必要的參數：
+         *
+         * <p>在建立之前會驗證必要的參數：</p>
          * <ul>
          *   <li>{@code maskConfigProvider} 必須設定且不能為 null</li>
          *   <li>{@code drainConfig} 若未設定，會使用 {@link DrainConfig#defaults()}</li>
          * </ul>
-         * </p>
          *
          * @return 新的 HotReloadableDrainEngine 實例
          * @throws NullPointerException     若 maskConfigProvider 為 null

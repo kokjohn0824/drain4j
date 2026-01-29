@@ -3,16 +3,32 @@ package com.cht.drain4j.config;
 import java.util.List;
 
 /**
- * 遮罩規則設定
+ * 遮罩規則設定。
  * <p>
  * 此 record 定義了遮罩規則的完整設定，
  * 包含版本資訊、前綴/後綴符號及遮罩規則列表。
  * </p>
  *
- * @param version 設定版本號
- * @param prefix  遮罩標記的前綴符號 (預設為 "&lt;")
- * @param suffix  遮罩標記的後綴符號 (預設為 "&gt;")
- * @param rules   遮罩規則列表
+ * <h2>使用範例</h2>
+ * <pre>{@code
+ * MaskConfig config = MaskConfig.builder()
+ *     .version("1.0")
+ *     .prefix("<")
+ *     .suffix(">")
+ *     .rules(List.of(
+ *         new MaskRule("IP", "\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}"),
+ *         new MaskRule("EMAIL", "[\\w.-]+@[\\w.-]+\\.[a-zA-Z]{2,}")
+ *     ))
+ *     .build();
+ * }</pre>
+ *
+ * @param version 設定版本號，不可為 null 或空白
+ * @param prefix  遮罩標記的前綴符號（預設為 "&lt;"），不可為 null
+ * @param suffix  遮罩標記的後綴符號（預設為 "&gt;"），不可為 null
+ * @param rules   遮罩規則列表，不可為 null（可為空列表）
+ * @see MaskRule
+ * @see com.cht.drain4j.mask.LogMasker
+ * @see com.cht.drain4j.mask.CapturingLogMasker
  */
 public record MaskConfig(
     String version,
@@ -20,10 +36,20 @@ public record MaskConfig(
     String suffix,
     List<MaskRule> rules
 ) {
-    /** 預設前綴 */
+    /**
+     * 預設前綴符號。
+     * <p>
+     * 預設值為 "&lt;"，用於遮罩標記的開頭，例如 "&lt;IP&gt;"。
+     * </p>
+     */
     public static final String DEFAULT_PREFIX = "<";
-    
-    /** 預設後綴 */
+
+    /**
+     * 預設後綴符號。
+     * <p>
+     * 預設值為 "&gt;"，用於遮罩標記的結尾，例如 "&lt;IP&gt;"。
+     * </p>
+     */
     public static final String DEFAULT_SUFFIX = ">";
 
     /**
@@ -77,7 +103,7 @@ public record MaskConfig(
     }
 
     /**
-     * MaskConfig 的 Builder 類別，提供流暢的 API 來建立設定
+     * MaskConfig 的 Builder 類別，提供流暢的 API 來建立設定。
      */
     public static class Builder {
         private String version = "1.0";
@@ -86,7 +112,14 @@ public record MaskConfig(
         private List<MaskRule> rules = List.of();
 
         /**
-         * 設定版本號
+         * 建立一個新的 Builder 實例，使用預設值初始化所有參數。
+         */
+        public Builder() {
+            // 使用預設值
+        }
+
+        /**
+         * 設定版本號。
          *
          * @param version 版本號
          * @return this builder

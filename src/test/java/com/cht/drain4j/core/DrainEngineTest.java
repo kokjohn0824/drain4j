@@ -1601,4 +1601,128 @@ class DrainEngineTest {
             lastClusterCount = count;
         }
     }
+
+    @Nested
+    @DisplayName("InputGuard 整合測試")
+    class InputGuardIntegrationTests {
+
+        private Masker simpleMasker;
+        private DrainEngine testEngine;
+
+        @BeforeEach
+        void setUpInputGuardTests() {
+            simpleMasker = new Masker() {
+                @Override
+                public String mask(String raw) { return raw; }
+                @Override
+                public String getVersion() { return "1.0"; }
+            };
+            testEngine = new DrainEngine(DrainConfig.defaults(), simpleMasker);
+        }
+
+        @Test
+        @DisplayName("應移除 null bytes")
+        void shouldRemoveNullBytes() {
+            // 包含 null byte 的日誌
+            String logWithNull = "User\0 logged\0 in";
+            ParseResult result = testEngine.parse(logWithNull);
+
+            // null bytes 應該被移除，模板不應包含 null bytes
+            assertFalse(result.template().contains("\0"));
+            assertEquals("User logged in", result.template());
+        }
+
+        @Test
+        @DisplayName("應截斷過長的行")
+        void shouldTruncateLongLines() {
+            // 建立一個超長的日誌（超過 1MB）
+            StringBuilder longLog = new StringBuilder();
+            for (int i = 0; i < 1100000; i++) {
+                longLog.append('A');
+            }
+            String veryLongLine = longLog.toString();
+
+            // 應該不拋出例外，並且正確處理
+            ParseResult result = testEngine.parse(veryLongLine);
+
+            // maskedLine 應該被截斷
+            assertTrue(result.maskedLine().length() <= 1024 * 1024);
+            assertTrue(result.isNewCluster());
+        }
+
+        @Test
+        @DisplayName("正常輸入不應受影響")
+        void normalInputShouldNotBeAffected() {
+            String normalLog = "User john logged in successfully";
+            ParseResult result = testEngine.parse(normalLog);
+
+            assertEquals("User john logged in successfully", result.template());
+            assertTrue(result.isNewCluster());
+        }
+
+        @Test
+        @DisplayName("空字串應正常處理")
+        void emptyStringShouldBeHandled() {
+            ParseResult result = testEngine.parse("");
+
+            assertTrue(result.isNewCluster());
+            assertEquals("", result.template());
+        }
+
+        @Test
+        @DisplayName("只有 null bytes 的字串應變為空字串")
+        void nullBytesOnlyStringShouldBecomeEmpty() {
+            String nullBytesOnly = "\0\0\0";
+            ParseResult result = testEngine.parse(nullBytesOnly);
+
+            assertTrue(result.isNewCluster());
+            assertEquals("", result.template());
+        }
+
+        @Test
+        @DisplayName("混合 null bytes 和正常字元應正確處理")
+        void mixedNullBytesAndNormalCharsShouldBeHandled() {
+            String mixed = "Log\0 message\0 with\0 nulls";
+            ParseResult result = testEngine.parse(mixed);
+
+            assertFalse(result.template().contains("\0"));
+            assertEquals("Log message with nulls", result.template());
+        }
+
+        @Test
+        @DisplayName("日誌開頭的 null byte 應被移除")
+        void nullByteAtStartShouldBeRemoved() {
+            String logWithNullAtStart = "\0Starting application";
+            ParseResult result = testEngine.parse(logWithNullAtStart);
+
+            assertEquals("Starting application", result.template());
+        }
+
+        @Test
+        @DisplayName("日誌結尾的 null byte 應被移除")
+        void nullByteAtEndShouldBeRemoved() {
+            String logWithNullAtEnd = "Application stopped\0";
+            ParseResult result = testEngine.parse(logWithNullAtEnd);
+
+            assertEquals("Application stopped", result.template());
+        }
+
+        @Test
+        @DisplayName("截斷後的日誌仍應正確解析")
+        void truncatedLogShouldStillParsCorrectly() {
+            // 建立一個剛好超過限制的日誌
+            StringBuilder longLog = new StringBuilder("Log ");
+            for (int i = 0; i < 1024 * 1024; i++) {
+                longLog.append('X');
+            }
+            String veryLongLine = longLog.toString();
+
+            ParseResult result1 = testEngine.parse(veryLongLine);
+            ParseResult result2 = testEngine.parse(veryLongLine);
+
+            // 兩次解析應該匹配到同一叢集
+            assertEquals(result1.clusterId(), result2.clusterId());
+            assertFalse(result2.isNewCluster());
+        }
+    }
 }

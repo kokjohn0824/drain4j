@@ -107,7 +107,8 @@ public class RegexValidator {
     /**
      * 驗證正規表達式的安全性。
      * <p>
-     * 此方法會進行以下檢查：
+     *
+     * <p>此方法會進行以下檢查：</p>
      * <ol>
      *   <li>檢查 pattern 是否為 null 或空白</li>
      *   <li>檢查 pattern 長度是否超過限制</li>
@@ -116,7 +117,6 @@ public class RegexValidator {
      *   <li>警告過於寬鬆的 pattern</li>
      *   <li>建議數字 pattern 加入 word boundaries</li>
      * </ol>
-     * </p>
      *
      * @param pattern 要驗證的正規表達式
      * @return 驗證結果，包含是否有效、錯誤訊息和警告訊息
@@ -197,16 +197,16 @@ public class RegexValidator {
      * 此方法會先進行基本驗證（與 {@link #validate(String)} 相同），
      * 然後在提供的測試資料上實際執行 replaceAll 操作來測試效能。
      * </p>
-     * 
-     * <h2>效能測試邏輯</h2>
+     *
+     * <p><strong>效能測試邏輯</strong></p>
      * <ul>
      *   <li>對每一行測試資料執行 pattern.matcher().replaceAll() 操作</li>
      *   <li>測量每行的執行時間</li>
      *   <li>若單行執行時間超過 {@value #PERFORMANCE_WARNING_THRESHOLD_MS} 毫秒，加入警告</li>
      *   <li>若執行過程中發生例外，返回失敗結果</li>
      * </ul>
-     * 
-     * <h2>使用範例</h2>
+     *
+     * <p><strong>使用範例</strong></p>
      * <pre>{@code
      * RegexValidator validator = new RegexValidator();
      * List<String> testData = List.of(

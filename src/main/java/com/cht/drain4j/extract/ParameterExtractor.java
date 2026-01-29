@@ -12,15 +12,14 @@ import java.util.regex.Pattern;
 
 /**
  * 參數萃取器，從模板 tokens、輸入 tokens 和 MaskCapture 列表中萃取參數。
- * <p>
- * 此類別負責將日誌訊息中的動態部分（參數）萃取出來。它能處理兩種類型的 placeholder：
+ *
+ * <p>此類別負責將日誌訊息中的動態部分（參數）萃取出來。它能處理兩種類型的 placeholder：</p>
  * <ul>
  *   <li>有型別的 placeholder（如 {@code <IP>}、{@code <NUM>}、{@code <EMAIL>}）：
  *       這些是由遮罩規則產生的，可以從 MaskCapture 中取得原始值</li>
  *   <li>通用萬用字元 {@code <*>}：這是 Drain 演算法在模板泛化過程中產生的，
  *       表示該位置可以是任何值</li>
  * </ul>
- * </p>
  * <p>
  * 此類別是執行緒安全的，因為所有內部狀態在建構時即已初始化且不可變，
  * 且所有方法都是純函數，不會修改任何狀態。
@@ -73,7 +72,8 @@ public class ParameterExtractor {
      * 並從 MaskCapture 列表中取得對應的原始值。
      * </p>
      * <p>
-     * 處理邏輯：
+     *
+     * <p>處理邏輯：</p>
      * <ol>
      *   <li>檢查模板和輸入 tokens 長度是否相符，若不符則回傳空列表</li>
      *   <li>建立 MaskCapture 的索引，按類型分組以支援多個相同類型的 placeholder</li>
@@ -81,7 +81,6 @@ public class ParameterExtractor {
      *   <li>對於有型別的 placeholder，從 MaskCapture 中取得原始值</li>
      *   <li>對於通用萬用字元 {@code <*>}，直接從輸入 tokens 取得值</li>
      * </ol>
-     * </p>
      *
      * @param templateTokens 模板 tokens 列表（可能包含 placeholder）
      * @param inputTokens    輸入 tokens 列表（遮罩後的 tokens）

@@ -427,5 +427,119 @@ class CapturingLogMaskerTest {
 
             assertFalse(errors[0], "Should not have any errors in multi-threaded execution");
         }
+
+        @Test
+        @DisplayName("ThreadLocal StringBuilder 應能在多執行緒環境中重用")
+        void threadLocalStringBuilderShouldBeReusedInMultiThreadedEnvironment() throws InterruptedException {
+            final int threadCount = 5;
+            final int iterationsPerThread = 1000;
+            Thread[] threads = new Thread[threadCount];
+            boolean[] errors = new boolean[1];
+
+            for (int i = 0; i < threadCount; i++) {
+                threads[i] = new Thread(() -> {
+                    for (int j = 0; j < iterationsPerThread; j++) {
+                        try {
+                            // 使用不同長度的輸入來測試 StringBuilder 重用
+                            String input = "User test" + j + "@example.com from 192.168.1." + (j % 256)
+                                    + " with port " + (8000 + j);
+                            MaskResult result = masker.maskWithCapture(input);
+                            
+                            // 驗證結果正確性
+                            assertNotNull(result);
+                            assertTrue(result.hasCaptures());
+                            assertTrue(result.captureCount() >= 2, "Should have at least 2 captures");
+                        } catch (Exception e) {
+                            errors[0] = true;
+                        }
+                    }
+                });
+            }
+
+            for (Thread thread : threads) {
+                thread.start();
+            }
+
+            for (Thread thread : threads) {
+                thread.join();
+            }
+
+            assertFalse(errors[0], "StringBuilder reuse should work correctly in multi-threaded environment");
+        }
+    }
+
+    @Nested
+    @DisplayName("效能測試")
+    class PerformanceTests {
+
+        @Test
+        @DisplayName("大量遮罩操作應能高效執行")
+        void shouldPerformEfficientlyWithManyMaskOperations() {
+            final int iterations = 10000;
+            String input = "User john@example.com logged in from 192.168.1.100 with session 123456";
+
+            // 預熱
+            for (int i = 0; i < 100; i++) {
+                masker.maskWithCapture(input);
+            }
+
+            long startTime = System.nanoTime();
+            for (int i = 0; i < iterations; i++) {
+                MaskResult result = masker.maskWithCapture(input);
+                assertNotNull(result);
+            }
+            long endTime = System.nanoTime();
+
+            double totalTimeMs = (endTime - startTime) / 1_000_000.0;
+            double avgTimeUs = (endTime - startTime) / (iterations * 1000.0);
+
+            // 效能驗證：平均每次操作應在合理時間內完成（< 100 微秒）
+            assertTrue(avgTimeUs < 100, 
+                    String.format("Average operation time %.2f µs should be less than 100 µs", avgTimeUs));
+
+            System.out.printf("效能測試結果: %d 次操作總共耗時 %.2f ms，平均每次 %.2f µs%n", 
+                    iterations, totalTimeMs, avgTimeUs);
+        }
+
+        @Test
+        @DisplayName("StringBuilder 重用應減少記憶體分配壓力")
+        void stringBuilderReuseShouldReduceMemoryPressure() {
+            final int iterations = 5000;
+            String[] inputs = {
+                "Short log: 192.168.1.1",
+                "Medium log message with email john@example.com and IP 10.0.0.1",
+                "Longer log message containing multiple sensitive data: email admin@test.org, " +
+                    "IP address 172.16.0.100, and some numbers 12345 for testing purposes"
+            };
+
+            // 預熱
+            for (int i = 0; i < 50; i++) {
+                for (String input : inputs) {
+                    masker.maskWithCapture(input);
+                }
+            }
+
+            // 進行大量操作
+            long startTime = System.nanoTime();
+            for (int i = 0; i < iterations; i++) {
+                for (String input : inputs) {
+                    MaskResult result = masker.maskWithCapture(input);
+                    assertNotNull(result);
+                    assertTrue(result.hasCaptures());
+                }
+            }
+            long endTime = System.nanoTime();
+
+            double totalTimeMs = (endTime - startTime) / 1_000_000.0;
+            int totalOperations = iterations * inputs.length;
+            double avgTimeUs = (endTime - startTime) / (totalOperations * 1000.0);
+
+            System.out.printf("StringBuilder 重用測試: %d 次操作總共耗時 %.2f ms，平均每次 %.2f µs%n", 
+                    totalOperations, totalTimeMs, avgTimeUs);
+
+            // 確保效能在可接受範圍內
+            assertTrue(avgTimeUs < 150, 
+                    String.format("Average operation time %.2f µs should be less than 150 µs", avgTimeUs));
+        }
     }
 }

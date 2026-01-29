@@ -84,7 +84,7 @@ public final class ClusterManager {
      *
      * @param maxClusters 最大叢集數量，0 表示無限制
      * @param metrics     指標收集器，不可為 null
-     * @throws IllegalArgumentException 若 maxClusters < 0 或 metrics 為 null
+     * @throws IllegalArgumentException 若 maxClusters &lt; 0 或 metrics 為 null
      */
     public ClusterManager(int maxClusters, DrainMetrics metrics) {
         if (maxClusters < 0) {

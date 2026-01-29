@@ -41,13 +41,12 @@ public record MaskerHolder(
 
     /**
      * 便捷建構子，自動從 Masker 取得版本字串並設定載入時間為當前時間。
-     * <p>
-     * 此建構子會自動執行以下操作：
+     *
+     * <p>此建構子會自動執行以下操作：</p>
      * <ul>
      *   <li>從 masker 的 {@link Masker#getVersion()} 取得版本字串</li>
      *   <li>將 {@code loadedAtEpochMillis} 設定為 {@link System#currentTimeMillis()}</li>
      * </ul>
-     * </p>
      *
      * @param masker 遮罩器實例，不可為 {@code null}
      * @param versionNumber 數值版本號，用於版本比較

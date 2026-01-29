@@ -23,6 +23,11 @@ import java.util.regex.Pattern;
  * 此類別是執行緒安全的，因為所有內部狀態在建構時即已初始化且不可變。
  * 正規表達式在建構時即預編譯，以提升執行效能。
  * </p>
+ * <p>
+ * 此類別使用 {@link ThreadLocal} 來重用 {@link StringBuilder}，以減少記憶體分配
+ * 並提升高併發場景下的效能。每個執行緒擁有獨立的 StringBuilder 實例，
+ * 避免了同步開銷，同時減少了垃圾回收壓力。
+ * </p>
  *
  * <h2>位置偏移計算</h2>
  * <p>
@@ -54,6 +59,27 @@ import java.util.regex.Pattern;
  */
 public class CapturingLogMasker implements Masker {
 
+    /**
+     * StringBuilder 的預設初始容量。
+     * <p>
+     * 設定為 256 字元，這是一個適合大多數日誌行長度的合理值。
+     * 足夠容納一般日誌訊息，同時避免過度分配記憶體。
+     * </p>
+     */
+    private static final int STRING_BUILDER_INITIAL_CAPACITY = 256;
+
+    /**
+     * ThreadLocal StringBuilder 用於重用字串建構器。
+     * <p>
+     * 使用 ThreadLocal 確保每個執行緒擁有獨立的 StringBuilder 實例，
+     * 避免同步開銷並減少記憶體分配。每次使用前會呼叫 {@link #getAndResetStringBuilder()}
+     * 來重置長度並返回可重用的實例。
+     * </p>
+     */
+    private static final ThreadLocal<StringBuilder> STRING_BUILDER_HOLDER = ThreadLocal.withInitial(
+            () -> new StringBuilder(STRING_BUILDER_INITIAL_CAPACITY)
+    );
+
     private final MaskConfig config;
     private final List<CompiledRule> compiledRules;
 
@@ -73,6 +99,21 @@ public class CapturingLogMasker implements Masker {
         }
         this.config = config;
         this.compiledRules = compileRules(config);
+    }
+
+    /**
+     * 取得並重置 ThreadLocal 的 StringBuilder。
+     * <p>
+     * 此方法從 ThreadLocal 取得 StringBuilder 實例，並將其長度重置為 0。
+     * 這樣可以重用已分配的字元陣列，減少記憶體分配和垃圾回收壓力。
+     * </p>
+     *
+     * @return 已重置的 StringBuilder 實例
+     */
+    private static StringBuilder getAndResetStringBuilder() {
+        StringBuilder sb = STRING_BUILDER_HOLDER.get();
+        sb.setLength(0);
+        return sb;
     }
 
     /**
@@ -130,20 +171,20 @@ public class CapturingLogMasker implements Masker {
 
     /**
      * {@inheritDoc}
+     *
      * <p>
      * 依序套用所有遮罩規則，將匹配的內容替換為對應的遮罩標記，
      * 並同時捕獲所有被遮罩的原始值。捕獲結果中的位置資訊對應原始字串，
      * 而非中間處理過程中的字串。
      * </p>
-     * <p>
-     * 此方法會：
+     *
+     * <p>此方法會：</p>
      * <ul>
      *   <li>正確處理多個遮罩規則的順序執行</li>
      *   <li>正確計算原始字串中的位置（處理替換造成的偏移）</li>
      *   <li>按原始位置排序捕獲結果</li>
      *   <li>支援同一類型多次出現的情況</li>
      * </ul>
-     * </p>
      *
      * @param raw 原始的日誌訊息，可以為 {@code null}
      * @return 遮罩處理結果，包含遮罩後的字串和所有捕獲的原始值；
@@ -185,7 +226,7 @@ public class CapturingLogMasker implements Masker {
             }
 
             // 處理每個匹配並計算位置偏移
-            StringBuilder newString = new StringBuilder();
+            StringBuilder newString = getAndResetStringBuilder();
             int lastEnd = 0;
             
             // 新規則產生的映射（在處理完當前規則後才加入 mappings）
@@ -347,33 +388,50 @@ public class CapturingLogMasker implements Masker {
     }
 
     /**
-     * 已編譯的遮罩規則，包含預編譯的 Pattern 和替換字串。
+     * 已編譯的遮罩規則。
+     * <p>
+     * 此內部 record 包含預編譯的正規表達式 Pattern 和替換字串，
+     * 以提升遮罩處理的執行效能。
+     * </p>
      *
-     * @param pattern     預編譯的正規表達式
-     * @param replacement 替換字串（包含前後綴）
-     * @param maskType    遮罩類型標記
+     * @param pattern     預編譯的正規表達式，用於匹配需要遮罩的內容
+     * @param replacement 替換字串（包含前後綴），例如 "&lt;IP&gt;"
+     * @param maskType    遮罩類型標記，與 replacement 相同
      */
     private record CompiledRule(Pattern pattern, String replacement, String maskType) {
     }
 
     /**
      * 匹配資訊記錄。
+     * <p>
+     * 此內部 record 用於暫存正規表達式匹配的結果，
+     * 包含匹配的位置和匹配到的原始值。
+     * </p>
      *
-     * @param start 匹配起始位置
-     * @param end   匹配結束位置
-     * @param value 匹配的值
+     * @param start 匹配起始位置（相對於當前處理中的字串）
+     * @param end   匹配結束位置（相對於當前處理中的字串）
+     * @param value 匹配到的原始值
      */
     private record MatchInfo(int start, int end, String value) {
+        /**
+         * 計算匹配內容的長度。
+         *
+         * @return 匹配內容的字元數
+         */
         int length() {
             return end - start;
         }
     }
 
     /**
-     * 帶偏移資訊的捕獲記錄（內部使用）。
+     * 帶偏移資訊的捕獲記錄。
+     * <p>
+     * 此內部 record 用於暫存捕獲結果，其中位置資訊已經轉換為
+     * 對應原始字串的位置。
+     * </p>
      *
-     * @param maskType      遮罩類型
-     * @param originalValue 原始值
+     * @param maskType      遮罩類型標記，例如 "&lt;IP&gt;"
+     * @param originalValue 被遮罩的原始值
      * @param startIndex    原始字串中的起始位置
      * @param endIndex      原始字串中的結束位置
      */
@@ -388,8 +446,12 @@ public class CapturingLogMasker implements Masker {
     /**
      * 位置映射記錄。
      * <p>
-     * 記錄從當前字串位置到原始字串位置的偏移調整。
-     * 當當前位置 >= afterPosition 時，需要加上 offset 才能得到原始位置。
+     * 此內部 record 用於追蹤字串替換造成的位置偏移。
+     * 當多個遮罩規則依序執行時，前一個規則的替換會改變字串長度，
+     * 此記錄用於計算正確的原始位置。
+     * </p>
+     * <p>
+     * 當當前位置 &gt;= afterPosition 時，需要加上 offset 才能得到原始位置。
      * </p>
      *
      * @param afterPosition 在當前字串中此位置及之後需要應用偏移

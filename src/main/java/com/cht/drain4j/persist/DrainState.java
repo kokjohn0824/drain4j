@@ -9,14 +9,13 @@ import java.util.Map;
  * 此 record 用於序列化和反序列化整個 Drain 解析器的狀態，
  * 包含版本資訊、設定雜湊、所有叢集和樹結構。
  * </p>
- * <p>
- * 版本和設定雜湊用於驗證狀態的相容性：
+ *
+ * <p>版本和設定雜湊用於驗證狀態的相容性：</p>
  * <ul>
  *   <li>version: 狀態格式版本，用於偵測不相容的格式變更</li>
  *   <li>configHash: 設定的雜湊值，用於確保設定一致性</li>
  *   <li>maskVersion: 遮罩規則版本，用於追蹤遮罩規則的變更</li>
  * </ul>
- * </p>
  *
  * @param version             狀態格式版本號
  * @param configHash          DrainConfig 的雜湊值
@@ -46,7 +45,7 @@ public record DrainState(
     /**
      * Compact constructor，負責參數驗證並建立防禦性複製。
      *
-     * @throws IllegalArgumentException 若必要欄位為 null 或 version < 1
+     * @throws IllegalArgumentException 若必要欄位為 null 或 version &lt; 1
      */
     public DrainState {
         if (version < 1) {
